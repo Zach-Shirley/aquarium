@@ -35,7 +35,11 @@ function welcomeBack() {
   const r = S.offline(s, gap);
   s.last = Date.now();
   if (gap < 120 && !r.coins) return;
-  const nice = (n) => n.toLocaleString("en-US");
+  const nice = (n) => {
+    if (n < 1000) return String(n);
+    const m = Math.pow(10, Math.floor(Math.log10(n)) - 1);
+    return "about " + (Math.round(n / m) * m).toLocaleString("en-US");
+  };
   const found = Object.keys(s.dex).filter((k) => !had.has(k)).map((k) => { const [sp, v] = k.split(":"); return `${VARIANTS[+v].name} ${SPECIES_BY_ID[sp].name}`; });
   const dexLine = found.length ? `<li>📖 <b>${found.length === 1 ? "New in the fishdex" : found.length + " new fishdex entries"}:</b> ${found.slice(0, 3).join(", ")}${found.length > 3 ? ` and ${found.length - 3} more` : ""}</li>` : "";
   $("welcomebody").innerHTML = `<p>You were away <b>${dur(r.away)}</b>${r.capped ? `, but only the first ${dur(r.counted)} count` : ""}.</p>
