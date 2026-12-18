@@ -300,6 +300,8 @@ export function step(s, dt, offlineEff = 0) {
   if (!off) s.last = Date.now();
 }
 
+export const RARE_FROM = 3, RARE_BOOST = 2.5;
+
 /** Kept (locked) colours are picked as parents far more often: that is how you breed a colour up. */
 function pickParent(s, adults) {
   let total = 0;
@@ -338,7 +340,11 @@ function breed(s, ti, dt, eff) {
       let v = rand() < 0.5 ? p.v : q.v;
       // two parents of one colour pass it on more steadily, and breed up more often
       const match = p.v === q.v;
-      if (rand() < mut * (match ? 2 : 1)) v = Math.max(0, Math.min(VARIANTS.length - 1, v + (rand() < (match ? 0.75 : 0.6) ? 1 : -1)));
+      // the last steps (Mist/Bloom -> Bloom/Prism) are the long grind, so a matched pair of those breeds up more readily, 
+      // slow breeders (over 100 s a pair) get fewer chances per hour, so each birth mutates more readily: capped at x3
+      const slow = Math.min(3, Math.max(1, sp.breed / 100));
+      const rare = match && p.v >= RARE_FROM;
+      if (rand() < mut * (match ? 2 : 1) * slow * (rare ? RARE_BOOST : 1)) v = Math.max(0, Math.min(VARIANTS.length - 1, v + (rand() < (rare ? 0.9 : match ? 0.75 : 0.6) ? 1 : -1)));
       addFish(s, ti, spId, v, 0, true);
     }
   }

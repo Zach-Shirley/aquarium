@@ -138,17 +138,19 @@ export function play({ seed = 1, hours = 8, every = 3, log = false, careless = f
     const dex = Object.keys(s.dex).length;
     for (const m of [10, 30, 60, 90, 110]) if (dex >= m) mark("dex" + m);
     for (const f of [0.25, 0.5, 0.75, 0.9, 1]) if (dex >= total * f - (f === 1 ? 0 : 0)) mark("dex" + Math.round(f * 100) + "%");
+    const pr = SPECIES.filter((sp) => s.dex[sp.id + ":5"]).length;
+    for (const m of [10, 20, 30, SPECIES.length]) if (pr >= m) mark("prism" + m);
     if (log && tick % 3600 === 0) console.log((s.t / 3600).toFixed(1) + "h", "coins", s.coins.toExponential(1), "income/s", S.totalIncome(s).toExponential(1), "dex", dex, "fish", s.tanks.map((t) => t.fish.length).join("/"));
   }
   for (let ti = 1; ti < TANKS.length; ti++) if (s.tanks[ti].owned) marks["tank" + ti] ??= marks["tank" + ti + "Owned"];
   const gearDone = s.tanks.every((t, ti) => !t.owned || Object.keys(t.gear).every((k) => !S.gearCost(t, ti, k) || false));
-  return { s, marks: Object.fromEntries(Object.entries(marks).filter(([k]) => !k.endsWith("Owned"))), dex: Object.keys(s.dex).length, ach: s.ach.length, deaths: s.stats.died, earned: s.stats.earned, gearDone };
+  return { s, marks: Object.fromEntries(Object.entries(marks).filter(([k]) => !k.endsWith("Owned"))), dex: Object.keys(s.dex).length, prism: SPECIES.filter((sp) => s.dex[sp.id + ":5"]).length, ach: s.ach.length, deaths: s.stats.died, earned: s.stats.earned, gearDone };
 }
 
 if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, "/")}` || process.argv[1]?.endsWith("player.mjs")) {
   const runs = Number(process.env.RUNS || 3), hours = Number(process.env.HOURS || 8);
   for (let i = 0; i < runs; i++) {
-    const r = play({ seed: i + 1, hours, log: process.env.LOG === "1", hunt: process.env.HUNT === "1", careless: process.env.CARELESS === "1" });
-    console.log(`seed ${i + 1}`, JSON.stringify(r.marks), `dex ${r.dex}/${SPECIES.length * 6} ach ${r.ach} deaths ${r.deaths} earned ${r.earned.toExponential(2)}`);
+    const r = play({ seed: Number(process.env.SEED0 || 1) + i, hours, log: process.env.LOG === "1", hunt: process.env.HUNT === "1", careless: process.env.CARELESS === "1" });
+    console.log(`seed ${Number(process.env.SEED0 || 1) + i}`, JSON.stringify(r.marks), `prism ${r.prism} dex ${r.dex}/${SPECIES.length * 6} ach ${r.ach} deaths ${r.deaths} earned ${r.earned.toExponential(2)}`);
   }
 }
