@@ -410,15 +410,45 @@ function shopPanel() {
   return h;
 }
 
+/** What to do next for one species: the colour to breed, and where. */
+function dexAdvice(sp) {
+  const top = VARIANTS.reduce((m, _, v) => (s.dex[sp.id + ":" + v] ? v : m), -1);
+  if (top < 0 || top >= VARIANTS.length - 1) return null;
+  const nv = top + 1, from = VARIANTS[top].name;
+  const holders = [];
+  s.tanks.forEach((t, ti) => {
+    if (!t.owned) return;
+    const adults = t.fish.filter((f) => f.sp === sp.id && S.isAdult(f));
+    if (adults.length) holders.push({ ti, adults });
+  });
+  const name = (ti) => TANKS[ti].name;
+  const good = holders.find((h) => h.adults.length >= 2 && h.adults.some((f) => f.v >= top));
+  let where;
+  if (good) where = `Breeding now in ${name(good.ti)}${s.locked[sp.id + ":" + top] ? "" : `. Tip: Keep a ${from} so it is never sold`}.`;
+  else if (holders.length) where = `${name(holders[0].ti)} has no ${from} pair yet: keep a ${from} and let it breed.`;
+  else {
+    const fit = s.tanks.map((t, ti) => ({ t, ti })).filter(({ t, ti }) => t.owned && TANKS[ti].type === sp.type && sp.tank <= ti)
+      .map(({ ti }) => ({ ti, room: S.capacity(s, ti) - S.fishUnits(s.tanks[ti]) })).filter((x) => x.room >= sp.size * 2).sort((x, y) => y.room - x.room)[0];
+    if (fit) where = `Buy two in the Fish tab: ${name(fit.ti)} has room (${Math.floor(fit.room)} free).`;
+    else if (s.tanks.some((t, ti) => t.owned && TANKS[ti].type === sp.type && sp.tank <= ti)) where = "No tank has room: sell some spares in the Fish tab first.";
+    else where = "You need a tank that fits it first.";
+  }
+  return { nv, text: `Next: ${VARIANTS[nv].name}. ${where}` };
+}
+
 function dexPanel() {
   const n = Object.keys(s.dex).length, total = SPECIES.length * VARIANTS.length;
+  const advice = {};
+  let open = 0, breeding = 0;
+  for (const sp of SPECIES) { const a = dexAdvice(sp); if (a) { advice[sp.id] = a; open++; if (a.text.includes("Breeding now")) breeding++; } }
   let h = `<div class="note"><b>${n} of ${total}</b> found. Each entry adds 1% to what visitors pay, and a full set of six colours adds 10% more (now ×${S.dexBonus(s).toFixed(2)}). New colours come from breeding: a young fish sometimes hatches one colour step different from its parents.</div>`;
+  if (open) h += `<div class="note"><b>${open}</b> species can still climb to a rarer colour; <b>${breeding}</b> ${breeding === 1 ? "is" : "are"} breeding one right now. Outlined boxes are the next colour for each species.</div>`;
   for (const type of ["fresh", "reef", "deep"]) {
     h += `<h3>${TYPE_NAMES[type]}</h3>`;
     for (const sp of SPECIES.filter((x) => x.type === type)) {
       const found = VARIANTS.filter((_, v) => s.dex[sp.id + ":" + v]).length;
-      const seen = found > 0;
-      h += `<div class="dexname"><b>${seen ? sp.name : "???"}</b><span>${found}/6</span></div>${(() => { const nv = VARIANTS.findIndex((_, v) => v > 0 && !s.dex[sp.id + ":" + v] && s.dex[sp.id + ":" + (v - 1)]); return nv > 0 ? `<div class="note" style="margin:0 0 3px;font-size:12px">Next: ${VARIANTS[nv].name}. It can hatch from ${VARIANTS[nv - 1].name} parents sharing a tank (about 7% of hatches).</div>` : ""; })()}<div class="dexgrid">` + VARIANTS.map((vr, v) => s.dex[sp.id + ":" + v] ? `<div class="cell got" title="${vr.name}"><img alt="${vr.name} ${sp.name}" src="${art.fishIcon(sp.id, v)}"></div>` : `<div class="cell">?</div>`).join("") + `</div>`;
+      const seen = found > 0, ad = advice[sp.id];
+      h += `<div class="dexname"><b>${seen ? sp.name : "???"}</b><span>${found === 6 ? "✓ complete" : found + "/6"}</span></div>${ad ? `<div class="note" style="margin:0 0 3px;font-size:12px">${ad.text}</div>` : ""}<div class="dexgrid">` + VARIANTS.map((vr, v) => s.dex[sp.id + ":" + v] ? `<div class="cell got" title="${vr.name}"><img alt="${vr.name} ${sp.name}" src="${art.fishIcon(sp.id, v)}"></div>` : `<div class="cell${ad && ad.nv === v ? " next" : ""}" title="${seen ? vr.name : "Not found yet"}">${seen ? vr.name : "?"}</div>`).join("") + `</div>`;
     }
   }
   return h;
