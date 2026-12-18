@@ -293,6 +293,15 @@ export function step(s, dt, offlineEff = 0) {
   if (!off) s.last = Date.now();
 }
 
+/** Kept (locked) colours are picked as parents far more often: that is how you breed a colour up. */
+function pickParent(s, adults) {
+  let total = 0;
+  for (const f of adults) total += s.locked[f.sp + ":" + f.v] ? 5 : 1;
+  let r = rand() * total;
+  for (const f of adults) { r -= s.locked[f.sp + ":" + f.v] ? 5 : 1; if (r <= 0) return f; }
+  return adults[adults.length - 1];
+}
+
 function breed(s, ti, dt, eff) {
   const t = s.tanks[ti];
   const bySp = {};
@@ -307,9 +316,11 @@ function breed(s, ti, dt, eff) {
     let births = Math.floor(expect); if (rand() < expect - births) births++;
     for (let b = 0; b < births; b++) {
       if (fishUnits(t) + sp.size > cap || t.dirt > 85 || (t.food <= 0 && !eff)) break;
-      const p = adults[Math.floor(rand() * adults.length)], q = adults[Math.floor(rand() * adults.length)];
+      const p = pickParent(s, adults), q = pickParent(s, adults);
       let v = rand() < 0.5 ? p.v : q.v;
-      if (rand() < mut) v = Math.max(0, Math.min(VARIANTS.length - 1, v + (rand() < 0.6 ? 1 : -1)));
+      // two parents of one colour pass it on more steadily, and breed up more often
+      const match = p.v === q.v;
+      if (rand() < mut * (match ? 2 : 1)) v = Math.max(0, Math.min(VARIANTS.length - 1, v + (rand() < (match ? 0.75 : 0.6) ? 1 : -1)));
       addFish(s, ti, spId, v, 0, true);
     }
   }

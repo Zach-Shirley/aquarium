@@ -4,7 +4,7 @@ import * as S from "../js/sim.js";
 import { ROOM_TEMP as ROOM } from "../js/data.js";
 import { mulberry32 } from "./rng.mjs";
 
-export function play({ seed = 1, hours = 8, every = 3, log = false, careless = false, trace = null } = {}) {
+export function play({ seed = 1, hours = 8, every = 3, log = false, careless = false, trace = null, hunt = false } = {}) {
   S.setRng(mulberry32(seed));
   const s = S.newGame(0);
   const marks = {};
@@ -12,6 +12,49 @@ export function play({ seed = 1, hours = 8, every = 3, log = false, careless = f
   const spend = (fraction) => s.coins * fraction;
   let tick = 0;
   const saving = () => { const n = s.tanks.findIndex((t) => !t.owned); return n > 0 && S.totalIncome(s) * 5400 > TANKS[n].cost * 0.5; };
+  const done = (spId) => VARIANTS.every((_, v) => s.dex[spId + ":" + v]);
+  const total = SPECIES.length * VARIANTS.length;
+  // hunting: keep only the rarest colour found so far of each unfinished species (breeding is one step at a time)
+  const relock = () => {
+    for (const sp of SPECIES) {
+      let top = -1;
+      VARIANTS.forEach((_, v) => { if (s.dex[sp.id + ":" + v]) top = v; delete s.locked[sp.id + ":" + v]; });
+      if (top >= 0 && !done(sp.id)) s.locked[sp.id + ":" + top] = 1;
+    }
+  };
+  const huntTank = (ti) => {
+    const t = s.tanks[ti], T = TANKS[ti];
+    const room = () => S.capacity(s, ti) - S.fishUnits(t);
+    const achLo = S.gearValue(t, "chiller") ? Math.min(ROOM, S.gearValue(t, "chiller")) : ROOM;
+    const achHi = S.gearValue(t, "heater") ? Math.max(ROOM, S.gearValue(t, "heater")) : ROOM;
+    const targets = SPECIES.filter((sp) => sp.type === T.type && sp.tank <= ti && !done(sp.id) && !t.fish.some((f) => f.sp === sp.id)).sort((a, b) => b.value / b.size - a.value / a.size);
+    for (const sp of targets) {
+      const lo = Math.max(sp.temp[0], achLo), hi = Math.min(sp.temp[1], achHi);
+      if (lo > hi) {
+        const k = sp.temp[0] > ROOM ? "heater" : "chiller";
+        if (S.gearCost(t, ti, k) && S.gearCost(t, ti, k) <= spend(0.5)) S.buyGear(s, ti, k);
+        continue;
+      }
+      if (s.coins < sp.price * 3) continue;
+      const clash = t.fish.filter((f) => SPECIES_BY_ID[f.sp].temp[1] < lo || SPECIES_BY_ID[f.sp].temp[0] > hi);
+      if (clash.some((f) => !done(f.sp))) continue;
+      clash.forEach((f) => S.sellFish(s, ti, f.id));
+      let guard = 0;
+      while (room() < sp.size * 2 && guard++ < 30) {
+        const cand = t.fish.filter((f) => S.isAdult(f) && done(f.sp)).sort((a, b) => S.sellValue(a) - S.sellValue(b))[0]
+          || t.fish.filter((f) => S.isAdult(f) && !s.locked[f.sp + ":" + f.v] && t.fish.filter((g) => g.sp === f.sp && S.isAdult(g)).length > 2)[0];
+        if (!cand) break;
+        S.sellFish(s, ti, cand.id);
+      }
+      if (room() < sp.size * 2) continue;
+      let L = lo, H = hi;
+      for (const f of t.fish) { L = Math.max(L, SPECIES_BY_ID[f.sp].temp[0]); H = Math.min(H, SPECIES_BY_ID[f.sp].temp[1]); }
+      if (L > H) continue;
+      t.setTemp = Math.round(((L + H) / 2) * 2) / 2;
+      S.buyFish(s, ti, sp.id); S.buyFish(s, ti, sp.id);
+      break;
+    }
+  };
   while (s.t < hours * 3600) {
     S.step(s, 1);
     if (trace) for (const e of s.events) trace(s, e);
@@ -28,6 +71,16 @@ export function play({ seed = 1, hours = 8, every = 3, log = false, careless = f
       if (S.wasteRate(t) > S.cleanPower(t) * 0.95) S.buyGear(s, ti, "filter");
       if (!S.gearValue(t, "feeder") && ti >= 1) S.buyGear(s, ti, "feeder");
       else if (S.fishUnits(t) > (S.gearValue(t, "feeder") || 0) && S.gearValue(t, "feeder") < 999) S.buyGear(s, ti, "feeder");
+      if (hunt && S.fishUnits(t) >= S.capacity(s, ti) * 0.7) {
+        // make room to keep breeding: one adult of each other colour, and no more than three of a kept colour
+        S.sellSurplus(s, ti, 1);
+        for (const k of Object.keys(s.locked)) {
+          const [sp, v] = k.split(":");
+          const kept = t.fish.filter((f) => f.sp === sp && f.v === +v && S.isAdult(f)).sort((a, b) => b.health - a.health);
+          kept.slice(3).forEach((f) => S.sellFish(s, ti, f.id));
+        }
+      }
+      if (hunt && s.tanks[2].owned && ti < s.tanks.filter((x) => x.owned).length - 1 + (s.tanks.every((x) => x.owned) ? 1 : 0)) huntTank(ti);
       // better fish: only species that can share one temperature with what stays in the tank
       const room = () => S.capacity(s, ti) - S.fishUnits(t);
       const achLo = S.gearValue(t, "chiller") ? Math.min(ROOM, S.gearValue(t, "chiller")) : ROOM;
@@ -46,7 +99,7 @@ export function play({ seed = 1, hours = 8, every = 3, log = false, careless = f
         }
         const need = Math.min(2, want - have);
         if (s.coins < sp.price * need * 1.5) continue;
-        const worse = (f) => SPECIES_BY_ID[f.sp].value / SPECIES_BY_ID[f.sp].size < sp.value / sp.size * 0.7;
+        const worse = (f) => (!hunt || done(f.sp)) && SPECIES_BY_ID[f.sp].value / SPECIES_BY_ID[f.sp].size < sp.value / sp.size * 0.7;
         // sell what cannot share its temperature
         const clash = t.fish.filter((f) => SPECIES_BY_ID[f.sp].temp[1] < lo || SPECIES_BY_ID[f.sp].temp[0] > hi);
         if (clash.some((f) => !worse(f) || !S.isAdult(f))) continue;
@@ -81,8 +134,10 @@ export function play({ seed = 1, hours = 8, every = 3, log = false, careless = f
     for (let ti = 1; ti < TANKS.length; ti++) {
       if (s.tanks[ti].owned) mark("tank" + ti + "Owned"); else { if (S.unlockTank(s, ti)) mark("tank" + ti); break; }
     }
+    if (hunt && s.tanks[2].owned) relock();
     const dex = Object.keys(s.dex).length;
     for (const m of [10, 30, 60, 90, 110]) if (dex >= m) mark("dex" + m);
+    for (const f of [0.25, 0.5, 0.75, 0.9, 1]) if (dex >= total * f - (f === 1 ? 0 : 0)) mark("dex" + Math.round(f * 100) + "%");
     if (log && tick % 3600 === 0) console.log((s.t / 3600).toFixed(1) + "h", "coins", s.coins.toExponential(1), "income/s", S.totalIncome(s).toExponential(1), "dex", dex, "fish", s.tanks.map((t) => t.fish.length).join("/"));
   }
   for (let ti = 1; ti < TANKS.length; ti++) if (s.tanks[ti].owned) marks["tank" + ti] ??= marks["tank" + ti + "Owned"];
@@ -93,7 +148,7 @@ export function play({ seed = 1, hours = 8, every = 3, log = false, careless = f
 if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, "/")}` || process.argv[1]?.endsWith("player.mjs")) {
   const runs = Number(process.env.RUNS || 3), hours = Number(process.env.HOURS || 8);
   for (let i = 0; i < runs; i++) {
-    const r = play({ seed: i + 1, hours, log: process.env.LOG === "1", careless: process.env.CARELESS === "1" });
+    const r = play({ seed: i + 1, hours, log: process.env.LOG === "1", hunt: process.env.HUNT === "1", careless: process.env.CARELESS === "1" });
     console.log(`seed ${i + 1}`, JSON.stringify(r.marks), `dex ${r.dex}/${SPECIES.length * 6} ach ${r.ach} deaths ${r.deaths} earned ${r.earned.toExponential(2)}`);
   }
 }

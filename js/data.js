@@ -140,6 +140,8 @@ export const ACHIEVEMENTS = [
   { id: "dex-150", name: "Living encyclopedia", how: "Discover 150 dex entries", reward: 3e10, test: (s) => dexCount(s) >= 150 },
   { id: "keeper", name: "Keeper", how: "Lock 3 colours so they are never sold", reward: 4000, test: (s) => Object.keys(s.locked).length >= 3 },
   { id: "species", name: "Full set", how: "Find all 6 colours of one species", reward: 10000, test: (s) => SPECIES.some((sp) => [0, 1, 2, 3, 4, 5].every((v) => s.dex[sp.id + ":" + v])) },
+  { id: "sets-5", name: "Colour collector", how: "Complete all 6 colours of 5 species", reward: 2e9, test: (s) => SPECIES.filter((sp) => [0, 1, 2, 3, 4, 5].every((v) => s.dex[sp.id + ":" + v])).length >= 5 },
+  { id: "sets-15", name: "Rainbow keeper", how: "Complete all 6 colours of 15 species", reward: 5e12, test: (s) => SPECIES.filter((sp) => [0, 1, 2, 3, 4, 5].every((v) => s.dex[sp.id + ":" + v])).length >= 15 },
   { id: "tank-2", name: "Moving up", how: "Own the Family Tank", reward: 200, test: (s) => s.tanks[1].owned },
   { id: "tank-3", name: "Showpiece", how: "Own the Show Tank", reward: 8000, test: (s) => s.tanks[2].owned },
   { id: "tank-4", name: "Salt water", how: "Own the Coral Reef", reward: 150000, test: (s) => s.tanks[3].owned },

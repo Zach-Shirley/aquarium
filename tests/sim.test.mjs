@@ -166,3 +166,21 @@ test("every species can live in a tank that unlocks it, and locked colours are n
   S.toggleLock(s, "guppy", 2);
   assert.ok(S.sellSurplus(s, 0, 1) > 0);
 });
+
+test("kept colours are picked as parents, so you can breed a colour up", () => {
+  const countUp = (lock) => {
+    const s = fresh(5);
+    const t = s.tanks[0]; t.fish = []; t.gear.filter = 5; t.gear.feeder = 3; s.coins = 0;
+    for (let i = 0; i < 5; i++) t.fish.push({ id: s.nextId++, sp: "guppy", v: i < 1 ? 2 : 0, age: 999, health: 1 });
+    if (lock) s.locked["guppy:2"] = 1;
+    let high = 0;
+    for (let sec = 0; sec < 3000; sec++) {
+      S.step(s, 1);
+      // keep the tank at five adults, counting each fry of Dawn or better
+      for (let i = t.fish.length - 1; i >= 0; i--) { const f = t.fish[i]; if (f.age < 999) { if (f.v >= 2) high++; t.fish.splice(i, 1); } }
+    }
+    return high;
+  };
+  const kept = countUp(true), loose = countUp(false);
+  assert.ok(kept > loose * 1.3, `kept ${kept} vs loose ${loose}`);
+});

@@ -92,7 +92,15 @@ h3:first-child { margin-top: 2px; }
 .link { text-decoration: underline; color: var(--dim); padding: 6px 10px; font-size: 14px; }
 .link.danger { color: #ff9aa5; }
 
-@media (max-height: 640px) { #chips .chip i { display: none; } .act { min-height: 34px; } #coach { display: none; } #tabs button { padding: 8px 4px; } }
+@media (max-height: 640px) {
+  #chips .chip i { display: none; } .act { min-height: 34px; } #coach { display: none; } #tabs button { padding: 8px 4px; }
+  #app { grid-template-rows: auto minmax(0, 54dvh) minmax(0, 1fr); }
+  #top { padding: 4px 10px; } .coins { font-size: 18px; } .icon { width: 34px; height: 34px; }
+  #tanktabs { padding: 3px 6px; } #tanktabs button { min-height: 30px; padding: 3px 11px; font-size: 12px; }
+  #chips { padding: 3px 6px 0; } .chip { padding: 3px 6px; font-size: 11px; }
+  #actions { padding: 4px 6px 5px; gap: 6px; } .step { width: 34px; height: 34px; } .temp span { min-width: 38px; font-size: 13px; }
+  #tnote { display: none; }
+}
 @media (min-width: 900px) {
   #app { grid-template-columns: minmax(0, 1fr) 440px; grid-template-rows: auto minmax(0, 1fr); }
   #top { grid-column: 1 / -1; }

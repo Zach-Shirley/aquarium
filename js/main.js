@@ -56,6 +56,8 @@ function resize() {
   for (const e of ents.values()) { e.x = Math.min(e.x, W - 30); e.y = Math.min(e.y, H - 70); }
 }
 window.addEventListener("resize", resize);
+// the panel and tabs settle after load, which changes the tank's height without a window resize
+if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(canvas);
 
 function entFor(f, fresh) {
   let e = ents.get(f.id);
@@ -188,8 +190,10 @@ canvas.addEventListener("pointerdown", (e) => {
   if (paused) return;
   const r = canvas.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
   if (vip && Math.hypot(vip.x - x, vip.y - y) < 40) { const g = S.vipTip(s); pops.push({ text: "+" + fmt(g) + " tip!", x: vip.x, y: vip.y, life: 0, color: "#ffd23f" }); audio.sfx.ach(); vip = null; return; }
-  let hit = null, best = 40;
-  for (const f of tank().fish) { const q = ents.get(f.id); if (!q) continue; const d = Math.hypot(q.x - x, q.y - y); if (d < best) { best = d; hit = f; } }
+  // a fingertip is wide: accept the nearest fish within ~30px of it (mouse ~20px), counting the fish's own length
+  const reach = (e.pointerType === "mouse" ? 20 : 30) * (W / r.width);
+  let hit = null, best = Infinity;
+  for (const f of tank().fish) { const q = ents.get(f.id); if (!q) continue; const d = Math.hypot(q.x - x, q.y - y) - (24 + q.sp.size * 6.5) * q.size * 0.3; if (d < reach && d < best) { best = d; hit = f; } }
   if (hit) { selected = selected === hit.id ? null : hit.id; audio.sfx.click(); showCard(); return; }
   selected = null; showCard();
   doFeed(x);
@@ -340,7 +344,7 @@ function fishPanel() {
   for (const f of t.fish) { const k = f.sp + ":" + f.v; (groups[k] ||= { sp: f.sp, v: f.v, n: 0, adults: 0, value: 0 }); groups[k].n++; if (S.isAdult(f)) groups[k].adults++; }
   const list = Object.values(groups).sort((a, b) => SPECIES_BY_ID[b.sp].value * VARIANTS[b.v].mult - SPECIES_BY_ID[a.sp].value * VARIANTS[a.v].mult);
   h += `<h3>Your fish (${t.fish.length})</h3>`;
-  if (list.length) h += `<div class="note">Tap Keep on a colour you want to breed from: Sell spares and the auto-seller will never sell it.</div>`;
+  if (list.length) h += `<div class="note">Tap Keep on a colour you want to breed from: it is never sold, and kept fish are picked as parents far more often. Two parents of one colour breed it up more often.</div>`;
   if (!list.length) h += `<div class="note">The tank is empty. Buy some fish below.</div>`;
   const keep = S.keepCount(s);
   const spare = list.reduce((a, g) => a + (s.locked[g.sp + ":" + g.v] ? 0 : Math.max(0, g.adults - keep)), 0);
@@ -496,4 +500,4 @@ if (fresh) setTimeout(() => toast("Tap the water to feed your guppies", "gold"),
 updateStatic(); renderPanel();
 requestAnimationFrame(frame);
 
-window.__aq = { get s() { return s; }, S, view, fmt, ents, setPaused, forceVip() { vip = { x: 40, y: 80, life: 0, dir: 1 }; }, vipPos() { return vip ? { x: vip.x, y: vip.y } : null; } };
+window.__aq = { get s() { return s; }, get sel() { return selected; }, get paused() { return paused; }, S, view, fmt, ents, setPaused, forceVip() { vip = { x: 40, y: 80, life: 0, dir: 1 }; }, vipPos() { return vip ? { x: vip.x, y: vip.y } : null; } };
