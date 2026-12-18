@@ -347,7 +347,7 @@ function fishPanel() {
   if (s.biz.seller > 0) h += `<div class="row"><div class="txt"><b>Auto-seller</b><small>${s.settings.autoSell ? "On: sells spares when the tank is 90% full" : "Off"}${s.biz.seller >= 2 ? ` · keeps ${s.settings.keep}` : ""}</small></div><div class="btns"><button class="btn alt" data-act="autosell">${s.settings.autoSell ? "Turn off" : "Turn on"}</button>${s.biz.seller >= 2 ? `<button class="btn alt" data-act="keepdn">−</button><button class="btn alt" data-act="keepup">+</button>` : ""}</div></div>`;
   for (const g of list) {
     const sp = SPECIES_BY_ID[g.sp];
-    h += `<div class="row"><img alt="" src="${art.fishIcon(g.sp, g.v)}"><div class="txt"><b>${VARIANTS[g.v].name} ${sp.name}</b> ×${g.n}<small>${g.adults} adult · sells ${fmt(Math.round(sp.value * VARIANTS[g.v].mult))} each</small></div><button class="btn sell" data-act="sell1" data-sp="${g.sp}" data-v="${g.v}">Sell 1</button></div>`;
+    h += `<div class="row"><img alt="" src="${art.fishIcon(g.sp, g.v)}"><div class="txt"><b>${VARIANTS[g.v].name} ${sp.name}</b> ×${g.n}<small>${g.adults} adult · sells ${fmt(Math.round(sp.value * VARIANTS[g.v].mult))} each${s.locked[g.sp + ":" + g.v] ? " · locked" : ""}</small></div><div class="btns"><button class="btn alt" data-act="lock" data-sp="${g.sp}" data-v="${g.v}" aria-label="Lock this colour" title="Locked colours are never sold by Sell spares or the auto-seller">${s.locked[g.sp + ":" + g.v] ? "🔒" : "🔓"}</button><button class="btn sell" data-act="sell1" data-sp="${g.sp}" data-v="${g.v}">Sell 1</button></div></div>`;
   }
   // what you can buy
   h += `<h3>Buy fish</h3>`;
@@ -404,7 +404,7 @@ function dexPanel() {
     for (const sp of SPECIES.filter((x) => x.type === type)) {
       const found = VARIANTS.filter((_, v) => s.dex[sp.id + ":" + v]).length;
       const seen = found > 0;
-      h += `<div class="dexname"><b>${seen ? sp.name : "???"}</b><span>${found}/6</span></div><div class="dexgrid">` + VARIANTS.map((vr, v) => s.dex[sp.id + ":" + v] ? `<div class="cell got" title="${vr.name}"><img alt="${vr.name} ${sp.name}" src="${art.fishIcon(sp.id, v)}"></div>` : `<div class="cell">?</div>`).join("") + `</div>`;
+      h += `<div class="dexname"><b>${seen ? sp.name : "???"}</b><span>${found}/6</span></div>${(() => { const nv = VARIANTS.findIndex((_, v) => v > 0 && !s.dex[sp.id + ":" + v] && s.dex[sp.id + ":" + (v - 1)]); return nv > 0 ? `<div class="note" style="margin:0 0 3px;font-size:12px">Next: ${VARIANTS[nv].name}. It can hatch from ${VARIANTS[nv - 1].name} parents.</div>` : ""; })()}<div class="dexgrid">` + VARIANTS.map((vr, v) => s.dex[sp.id + ":" + v] ? `<div class="cell got" title="${vr.name}"><img alt="${vr.name} ${sp.name}" src="${art.fishIcon(sp.id, v)}"></div>` : `<div class="cell">?</div>`).join("") + `</div>`;
     }
   }
   return h;
@@ -442,6 +442,7 @@ $("content").addEventListener("click", (e) => {
       const adults = tank().fish.filter((f) => f.sp === d.sp && f.v === Number(d.v) && S.isAdult(f)).sort((a, c) => a.health - c.health);
       sellOne((adults[0] || cand).id); break;
     }
+    case "lock": S.toggleLock(s, d.sp, Number(d.v)); break;
     case "sellall": { const g = S.sellSurplus(s, ti, S.keepCount(s)); if (g) toast(`Sold spares for ${fmt(g)} coins`, "good"); break; }
     case "autosell": s.settings.autoSell = !s.settings.autoSell; break;
     case "keepup": S.setKeep(s, s.settings.keep + 1); break;

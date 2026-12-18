@@ -13,7 +13,7 @@ export function newGame(now = Date.now()) {
     v: SAVE_VERSION, t: 0, coins: 40, nextId: 1, last: now,
     tanks: TANKS.map((_, i) => blankTank(i === 0)),
     biz: { visitor: 0, caretaker: 0, salt: 0, seller: 0, glass: 0 },
-    dex: {}, ach: [], tipsSeen: 0,
+    dex: {}, ach: [], locked: {}, tipsSeen: 0,
     stats: { born: 0, sold: 0, bought: 0, died: 0, earned: 0, rescued: 0, fed: 0, vips: 0 },
     settings: { keep: 2, autoSell: true },
     events: [], achT: 0,
@@ -206,6 +206,10 @@ export function vipTip(s) {
   emit(s, { type: "vip", gain });
   return gain;
 }
+export function toggleLock(s, sp, v) {
+  const k = sp + ":" + v;
+  if (s.locked[k]) delete s.locked[k]; else s.locked[k] = 1;
+}
 export const setKeep = (s, n) => { s.settings.keep = Math.max(1, Math.min(6, n)); };
 
 /** Sell every adult beyond `keep` of each colour, cheapest first. Returns the coins made. */
@@ -213,7 +217,7 @@ export function sellSurplus(s, ti, keep, untilFraction = 0) {
   const t = s.tanks[ti];
   let gain = 0;
   const groups = {};
-  for (const f of t.fish) if (isAdult(f)) (groups[f.sp + ":" + f.v] ||= []).push(f);
+  for (const f of t.fish) if (isAdult(f) && !s.locked[f.sp + ":" + f.v]) (groups[f.sp + ":" + f.v] ||= []).push(f);
   const spare = [];
   for (const g of Object.values(groups)) g.sort((a, b) => b.health - a.health).slice(keep).forEach((f) => spare.push(f));
   spare.sort((a, b) => sellValue(a) - sellValue(b));
@@ -343,7 +347,7 @@ export function deserialize(text, now = Date.now()) {
   if (!o || typeof o !== "object" || !Array.isArray(o.tanks)) return null;
   // fill in anything a newer version added, so older saves keep loading
   const base = newGame(now);
-  const s = { ...base, ...o, biz: { ...base.biz, ...o.biz }, stats: { ...base.stats, ...o.stats }, settings: { ...base.settings, ...o.settings }, dex: o.dex || {}, ach: o.ach || [], events: [] };
+  const s = { ...base, ...o, biz: { ...base.biz, ...o.biz }, stats: { ...base.stats, ...o.stats }, settings: { ...base.settings, ...o.settings }, dex: o.dex || {}, ach: o.ach || [], locked: o.locked || {}, events: [] };
   s.tanks = TANKS.map((_, i) => {
     const src = o.tanks[i] || {}, b = blankTank(!!src.owned);
     return { ...b, ...src, gear: { ...b.gear, ...src.gear }, plants: { ...src.plants }, decor: { ...src.decor }, fish: (src.fish || []).filter((f) => SPECIES_BY_ID[f.sp]).map((f) => ({ health: 1, v: 0, ...f })) };

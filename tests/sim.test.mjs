@@ -150,3 +150,19 @@ test("the simulated player reaches the last tank after hours, not minutes, and n
   assert.ok(r.marks.tank4 > 2.4 && r.marks.tank4 < 4.6, `deep sea at ${r.marks.tank4}h`);
   assert.equal(r.deaths, 0);
 });
+
+test("every species can live in a tank that unlocks it, and locked colours are never sold", () => {
+  for (const sp of SPECIES) {
+    const ti = TANKS.findIndex((t, i) => t.type === sp.type && i >= sp.tank);
+    assert.ok(ti >= 0, sp.id);
+    assert.ok(sp.tank < TANKS.length && TANKS[sp.tank].type === sp.type, `${sp.id} home tank matches its water`);
+  }
+  const s = fresh();
+  const t = s.tanks[0]; t.fish = [];
+  for (let i = 0; i < 4; i++) { S.buyFish(s, 0, "guppy"); s.coins += 50; }
+  t.fish.forEach((f) => { f.age = 999; f.v = 2; });
+  S.toggleLock(s, "guppy", 2);
+  assert.equal(S.sellSurplus(s, 0, 1), 0);
+  S.toggleLock(s, "guppy", 2);
+  assert.ok(S.sellSurplus(s, 0, 1) > 0);
+});
