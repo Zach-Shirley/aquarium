@@ -89,6 +89,7 @@ h3:first-child { margin-top: 2px; }
 .link { text-decoration: underline; color: var(--dim); padding: 6px 10px; font-size: 14px; }
 .link.danger { color: #ff9aa5; }
 
+@media (max-height: 640px) { #chips .chip i { display: none; } .act { min-height: 34px; } #coach { display: none; } #tabs button { padding: 8px 4px; } }
 @media (min-width: 900px) {
   #app { grid-template-columns: minmax(0, 1fr) 440px; grid-template-rows: auto minmax(0, 1fr); }
   #top { grid-column: 1 / -1; }

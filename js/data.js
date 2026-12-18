@@ -15,7 +15,7 @@ export const VARIANTS = [
 /** Tanks, in the order they unlock. */
 export const TANKS = [
   { id: "bowl",   name: "Starter Tank", type: "fresh", cap: 6,  cost: 0,        mult: 1,   blurb: "Small and cosy" },
-  { id: "family", name: "Family Tank",  type: "fresh", cap: 16, cost: 320,      mult: 2.5, blurb: "Room for a proper community" },
+  { id: "family", name: "Family Tank",  type: "fresh", cap: 16, cost: 260,      mult: 2.5, blurb: "Room for a proper community" },
   { id: "show",   name: "Show Tank",    type: "fresh", cap: 32, cost: 14000,    mult: 8,   blurb: "Glass wall, big crowds" },
   { id: "reef",   name: "Coral Reef",   type: "reef",  cap: 40, cost: 320000,   mult: 40,  blurb: "Salt water and bright colours" },
   { id: "deep",   name: "Deep Sea",     type: "deep",  cap: 56, cost: 40000000, mult: 700, blurb: "Cold, dark and very strange" },
@@ -128,6 +128,8 @@ export const ACHIEVEMENTS = [
   { id: "gear", name: "Well equipped", how: "Max out a piece of tank gear", reward: 30000, test: (s) => s.tanks.some((t) => t.owned && Object.entries(t.gear).some(([k, v]) => v >= GEAR[k].cost.length)) },
   { id: "garden", name: "Green thumb", how: "Have 8 plants in one tank", reward: 700, test: (s) => s.tanks.some((t) => Object.values(t.plants).reduce((a, b) => a + b, 0) >= 8) },
   { id: "caretaker", name: "Sleep easy", how: "Hire the night caretaker", reward: 2000, test: (s) => s.biz.caretaker >= 1 },
+  { id: "vip-10", name: "Red carpet", how: "Welcome 10 VIP guests (tap the star)", reward: 1500, test: (s) => s.stats.vips >= 10 },
+  { id: "vip-60", name: "Celebrity tank", how: "Welcome 60 VIP guests", reward: 2e6, test: (s) => s.stats.vips >= 60 },
   { id: "rescue", name: "Close call", how: "Nurse a fish back from the brink", reward: 100, test: (s) => s.stats.rescued >= 1 },
 ];
 

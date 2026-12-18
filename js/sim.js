@@ -14,7 +14,7 @@ export function newGame(now = Date.now()) {
     tanks: TANKS.map((_, i) => blankTank(i === 0)),
     biz: { visitor: 0, caretaker: 0, salt: 0, seller: 0, glass: 0 },
     dex: {}, ach: [], tipsSeen: 0,
-    stats: { born: 0, sold: 0, bought: 0, died: 0, earned: 0, rescued: 0, fed: 0 },
+    stats: { born: 0, sold: 0, bought: 0, died: 0, earned: 0, rescued: 0, fed: 0, vips: 0 },
     settings: { keep: 2, autoSell: true },
     events: [], achT: 0,
   };
@@ -190,6 +190,13 @@ export function unlockTank(s, ti) {
   s.coins -= TANKS[ti].cost; t.owned = true; t.setTemp = null;
   emit(s, { type: "tank", ti });
   return true;
+}
+/** A VIP guest tips about a minute of what the whole aquarium earns (and never less than a few coins). */
+export function vipTip(s) {
+  const gain = Math.max(8, Math.round(totalIncome(s) * 60));
+  earn(s, gain); s.stats.vips++;
+  emit(s, { type: "vip", gain });
+  return gain;
 }
 export const setKeep = (s, n) => { s.settings.keep = Math.max(1, Math.min(6, n)); };
 

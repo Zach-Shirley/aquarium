@@ -45,7 +45,7 @@ $("welcomeok").onclick = () => { $("welcome").hidden = true; paused = false; aud
 // ---------- the tank (client-side life) ----------
 let W = 640, H = 400, scale = 1; // world units: about 1.4 screen pixels each
 const ents = new Map(); // fish id -> motion
-let flakes = [], bubbles = [], pops = [], sparks = [], popT = 0;
+let flakes = [], bubbles = [], pops = [], sparks = [], popT = 0, vip = null, vipT = 90;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const tank = () => s.tanks[view.ti];
 
@@ -115,6 +115,10 @@ function updateFish(dt) {
   bubbles = bubbles.filter((b) => b.y > -10);
   for (const p of pops) p.life += dt;
   pops = pops.filter((p) => p.life < 1.4);
+  // a VIP guest drifts across now and then; tap the star for a tip
+  vipT -= dt;
+  if (!vip && vipT <= 0) { vip = { x: -30, y: rnd(50, H * 0.5), life: 0, dir: 1 }; vipT = rnd(150, 240); }
+  if (vip) { vip.life += dt; vip.x += 55 * dt; vip.y += Math.sin(vip.life * 2) * 18 * dt; if (vip.x > W + 40) vip = null; }
   // visitors paying: a coin pops out of a fish now and then
   popT -= dt;
   if (popT <= 0) {
@@ -155,6 +159,13 @@ function renderTank(t) {
     art.drawFish(ctx, f.sp, f.v, len, t, f.health, e.phase * 2);
     ctx.restore();
   }
+  if (vip) {
+    ctx.save(); ctx.translate(vip.x, vip.y); ctx.rotate(vip.life * 2);
+    ctx.fillStyle = "#ffd23f"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath();
+    for (let i = 0; i < 10; i++) { const r = i % 2 ? 11 : 24, a = (i / 10) * Math.PI * 2; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "800 12px system-ui, sans-serif"; ctx.fillText("VIP", vip.x, vip.y + 32);
+  }
   ctx.fillStyle = "rgba(255,255,255,.35)";
   for (const b of bubbles) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); }
   ctx.fillStyle = TY === "deep" ? "#ffd9a0" : "#d9a066";
@@ -176,6 +187,7 @@ canvas.addEventListener("pointerdown", (e) => {
   audio.unlock();
   if (paused) return;
   const r = canvas.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
+  if (vip && Math.hypot(vip.x - x, vip.y - y) < 40) { const g = S.vipTip(s); pops.push({ text: "+" + fmt(g) + " tip!", x: vip.x, y: vip.y, life: 0, color: "#ffd23f" }); audio.sfx.ach(); vip = null; return; }
   let hit = null, best = 40;
   for (const f of tank().fish) { const q = ents.get(f.id); if (!q) continue; const d = Math.hypot(q.x - x, q.y - y); if (d < best) { best = d; hit = f; } }
   if (hit) { selected = selected === hit.id ? null : hit.id; audio.sfx.click(); showCard(); return; }
@@ -468,4 +480,4 @@ if (fresh) setTimeout(() => toast("Tap the water to feed your guppies", "gold"),
 updateStatic(); renderPanel();
 requestAnimationFrame(frame);
 
-window.__aq = { get s() { return s; }, S, view, fmt, ents, setPaused };
+window.__aq = { get s() { return s; }, S, view, fmt, ents, setPaused, forceVip() { vip = { x: 40, y: 80, life: 0, dir: 1 }; }, vipPos() { return vip ? { x: vip.x, y: vip.y } : null; } };
