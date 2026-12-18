@@ -31,11 +31,15 @@ function persist() { try { localStorage.setItem(KEY + "save", S.serialize(s)); }
 function welcomeBack() {
   const gap = (Date.now() - s.last) / 1000;
   if (gap < 30) return;
+  const had = new Set(Object.keys(s.dex));
   const r = S.offline(s, gap);
   s.last = Date.now();
   if (gap < 120 && !r.coins) return;
+  const nice = (n) => n.toLocaleString("en-US");
+  const found = Object.keys(s.dex).filter((k) => !had.has(k)).map((k) => { const [sp, v] = k.split(":"); return `${VARIANTS[+v].name} ${SPECIES_BY_ID[sp].name}`; });
+  const dexLine = found.length ? `<li>📖 <b>${found.length === 1 ? "New in the fishdex" : found.length + " new fishdex entries"}:</b> ${found.slice(0, 3).join(", ")}${found.length > 3 ? ` and ${found.length - 3} more` : ""}</li>` : "";
   $("welcomebody").innerHTML = `<p>You were away <b>${dur(r.away)}</b>${r.capped ? `, but only the first ${dur(r.counted)} count` : ""}.</p>
-    <ul><li>🪙 <b>+${fmt(r.coins)}</b> coins from visitors and sales</li>${r.born ? `<li>🐟 ${r.born} fry hatched</li>` : ""}${r.sold ? `<li>💰 ${r.sold} extra fish sold</li>` : ""}${r.dex ? `<li>📖 ${r.dex} new fishdex entries</li>` : ""}${r.ach ? `<li>🏆 ${r.ach} goal${r.ach > 1 ? "s" : ""} reached</li>` : ""}</ul>
+    <ul>${dexLine}<li>🪙 <b>+${fmt(r.coins)}</b> coins from visitors${r.sold ? " and sold spares" : ""}</li>${r.born ? `<li>🐟 Your tanks bred ${nice(r.born)} fry${r.sold ? `, and ${nice(r.sold)} spares were sold to make room` : ""}</li>` : ""}${r.ach ? `<li>🏆 ${r.ach} goal${r.ach > 1 ? "s" : ""} reached</li>` : ""}</ul>
     <p>Away time pays ${Math.round(r.eff * 100)}% and fish are looked after. ${s.biz.caretaker < 3 && (r.capped || r.away > 7200) && s.coins >= S.bizCost(s, "caretaker") ? "A night caretaker (Shop) would stretch this and pay more." : ""}</p>`;
   $("welcome").hidden = false; paused = true;
 }
@@ -240,6 +244,7 @@ function handleEvents() {
   for (const e of s.events) {
     if (e.type === "born") { if (e.ti === view.ti) { const q = ents.get(e.id); sparks.push({ x: rnd(80, W - 80), y: rnd(80, H - 120), life: 0 }); } if (Math.random() < 0.4) audio.sfx.born(); }
     else if (e.type === "dex") { toast(`New in the fishdex: ${VARIANTS[e.v].name} ${SPECIES_BY_ID[e.sp].name}`, "gold"); audio.sfx.dex(); dirty = true; }
+    else if (e.type === "rush") { toast("🚌 A tour group arrived: visitors pay ×3 for 40 seconds!", "gold"); audio.sfx.ach(); }
     else if (e.type === "ach") { const a = ACHIEVEMENTS.find((x) => x.id === e.id); toast(`🏆 ${a.name}: +${fmt(a.reward)} coins`, "gold"); audio.sfx.ach(); dirty = true; }
     else if (e.type === "died") { toast(`${e.ti === view.ti ? "" : TANKS[e.ti].name + ": "}a ${e.name} died. Check food, water and temperature.`, "bad"); audio.sfx.bad(); }
     else if (e.type === "gift") toast("Two new guppies moved in. Everyone starts again somewhere!", "good");
@@ -268,7 +273,7 @@ function issues() {
 function updateStatic() {
   const t = tank(), T = TANKS[view.ti];
   $("coins").textContent = fmt(Math.floor(s.coins));
-  $("rate").textContent = fmt(S.totalIncome(s));
+  $("rate").textContent = fmt(S.totalIncome(s)) + (s.rush > 0 ? " ×3 🚌" : "");
   const units = S.fishUnits(t), cap = S.capacity(s, view.ti);
   const water = Math.max(0, 100 - t.dirt);
   const temps = t.fish.map((f) => SPECIES_BY_ID[f.sp].temp);

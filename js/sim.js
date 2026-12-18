@@ -2,6 +2,7 @@
 import { TANKS, SPECIES, SPECIES_BY_ID, VARIANTS, GEAR, PLANTS, DECOR, BIZ, ITEM_GROWTH, ROOM_TEMP, TYPE_TEMP, OFFLINE_HOURS, OFFLINE_EFF, ACHIEVEMENTS } from "./data.js";
 
 export const SAVE_VERSION = 1;
+export const RUSH_MULT = 3, RUSH_LEN = 40; // a tour group: visitors pay triple for a short while
 export const DISPLAY_RATE = 0.003; // coins per second per coin of fish value, before bonuses
 let rand = Math.random;
 export const setRng = (f) => { rand = f; };
@@ -16,7 +17,7 @@ export function newGame(now = Date.now()) {
     dex: {}, ach: [], locked: {}, tipsSeen: 0,
     stats: { born: 0, sold: 0, bought: 0, died: 0, earned: 0, rescued: 0, fed: 0, vips: 0 },
     settings: { keep: 2, autoSell: true },
-    events: [], achT: 0,
+    events: [], achT: 0, rush: 0, rushIn: 360,
   };
   for (let i = 0; i < 3; i++) addFish(s, 0, "guppy", 0, 0, false);
   return s;
@@ -82,7 +83,7 @@ export function tankIncome(s, ti) {
   if (!t.owned) return 0;
   let sum = 0;
   for (const f of t.fish) if (isAdult(f)) sum += displayValue(f) * Math.max(0, f.health) ** 2;
-  return sum * beautyMult(t, ti) * bizMult(s) * dexBonus(s);
+  return sum * beautyMult(t, ti) * bizMult(s) * dexBonus(s) * (s.rush > 0 ? RUSH_MULT : 1);
 }
 export const totalIncome = (s) => s.tanks.reduce((a, _, i) => a + tankIncome(s, i), 0);
 
@@ -233,6 +234,12 @@ export function step(s, dt, offlineEff = 0) {
   const off = offlineEff > 0;
   s.t += dt;
   const mult = bizMult(s) * dexBonus(s);
+  if (!off) {
+    if (s.rush > 0) s.rush = Math.max(0, s.rush - dt);
+    else if (s.tanks.some((t) => t.owned && t.fish.some(isAdult)) && (s.rushIn -= dt) <= 0) {
+      s.rush = RUSH_LEN; s.rushIn = 420 + rand() * 240; emit(s, { type: "rush" });
+    }
+  }
   s.tanks.forEach((t, ti) => {
     if (!t.owned) return;
     const T = TANKS[ti];
@@ -350,6 +357,7 @@ function checkAchievements(s) {
 export function offline(s, seconds) {
   const cap = offlineCap(s);
   const secs = Math.max(0, Math.min(seconds, cap));
+  s.rush = 0; // a tour group does not wait for you
   const eff = OFFLINE_EFF[s.biz.caretaker];
   const before = { coins: s.coins, born: s.stats.born, sold: s.stats.sold, dex: Object.keys(s.dex).length, ach: s.ach.length };
   const stepSize = 5;
