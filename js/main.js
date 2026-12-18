@@ -349,11 +349,11 @@ function fishPanel() {
   const keep = S.keepCount(s);
   const spare = list.reduce((a, g) => a + (s.locked[g.sp + ":" + g.v] ? 0 : Math.max(0, g.adults - keep)), 0);
   if (spare) h += `<div class="row"><div class="txt"><b>Sell spares</b><small>Keeps ${keep} adults of each colour${spare ? `, sells ${spare}` : ""}</small></div><button class="btn sell" data-act="sellall">Sell ${spare}</button></div>`;
-  if (s.biz.seller > 0) h += `<div class="row"><div class="txt"><b>Auto-seller</b><small>${s.settings.autoSell ? "On: sells spares when the tank is 90% full" : "Off"}${s.biz.seller >= 2 ? ` · keeps ${s.settings.keep}` : ""}</small></div><div class="btns"><button class="btn alt" data-act="autosell">${s.settings.autoSell ? "Turn off" : "Turn on"}</button>${s.biz.seller >= 2 ? `<button class="btn alt" data-act="keepdn">−</button><button class="btn alt" data-act="keepup">+</button>` : ""}</div></div>`;
   for (const g of list) {
     const sp = SPECIES_BY_ID[g.sp];
     h += `<div class="row"><img alt="" src="${art.fishIcon(g.sp, g.v)}"><div class="txt"><b>${VARIANTS[g.v].name} ${sp.name}</b> ×${g.n}<small>${g.adults} adult · sells ${fmt(Math.round(sp.value * VARIANTS[g.v].mult))} each${s.locked[g.sp + ":" + g.v] ? " · kept safe" : ""}</small></div><div class="btns"><button class="btn alt" data-act="lock" data-sp="${g.sp}" data-v="${g.v}" aria-label="Keep this colour" title="Kept colours are never sold by Sell spares or the auto-seller">${s.locked[g.sp + ":" + g.v] ? "🔒 Kept" : "🔓 Keep"}</button><button class="btn sell" data-act="sell1" data-sp="${g.sp}" data-v="${g.v}">Sell 1</button></div></div>`;
   }
+  if (s.biz.seller > 0) h += `<div class="row"><div class="txt"><b>Auto-seller</b><small>${s.settings.autoSell ? "On: sells spares when the tank is 90% full" : "Off"}${s.biz.seller >= 2 ? ` · keeps ${s.settings.keep}` : ""}</small></div><div class="btns"><button class="btn alt" data-act="autosell">${s.settings.autoSell ? "Turn off" : "Turn on"}</button>${s.biz.seller >= 2 ? `<button class="btn alt" data-act="keepdn">−</button><button class="btn alt" data-act="keepup">+</button>` : ""}</div></div>`;
   // what you can buy
   h += `<h3>Buy fish</h3>`;
   const target = S.targetTemp(t, T.type);
@@ -361,7 +361,7 @@ function fishPanel() {
     const locked = sp.tank > ti;
     const can = S.canBuyFish(s, ti, sp.id);
     const badTemp = !locked && (target < sp.temp[0] - 0.5 || target > sp.temp[1] + 0.5);
-    h += `<div class="row ${locked ? "locked" : ""}"><img alt="" src="${art.fishIcon(sp.id, 0)}"><div class="txt"><b>${sp.name}</b><small>${locked ? `Needs the ${TANKS[sp.tank].name}` : `Sells ${fmt(sp.value)} · ${sp.temp[0]}–${sp.temp[1]}°C · size ${sp.size}`}</small>${badTemp ? `<small class="warn">Not happy at ${target.toFixed(0)}°C: ${target < sp.temp[0] ? (S.gearValue(t, "heater") ? "raise the temperature (or a stronger heater)" : "buy a heater in Shop") : (S.gearValue(t, "chiller") ? "lower the temperature (or a stronger chiller)" : "buy a chiller in Shop")}</small>` : ""}${!locked && !can && units + sp.size > cap ? `<small class="warn">No room</small>` : ""}</div><button class="btn" data-act="buyfish" data-sp="${sp.id}" ${!locked && can && s.coins >= sp.price ? "" : "disabled"}>${fmt(sp.price)}</button></div>`;
+    h += `<div class="row ${locked ? "locked" : ""}"><img alt="" src="${art.fishIcon(sp.id, 0)}"><div class="txt"><b>${sp.name}</b><small>${locked ? `Needs the ${TANKS[sp.tank].name}` : `Sells ${fmt(sp.value)} · ${sp.temp[0]}–${sp.temp[1]}°C · size ${sp.size}`}</small>${badTemp ? `<small class="warn">Not happy at ${target.toFixed(0)}°C: ${target < sp.temp[0] ? (S.gearValue(t, "heater") ? "raise the temperature (or a stronger heater)" : "buy a heater in Shop") : (S.gearValue(t, "chiller") ? "lower the temperature (or a stronger chiller)" : "buy a chiller in Shop")}</small>` : ""}${!locked && !can && units + sp.size > cap ? `<small class="warn">No room</small>` : ""}</div><button class="btn" data-act="buyfish" data-sp="${sp.id}" ${!locked && can && !badTemp && s.coins >= sp.price ? "" : "disabled"}>${fmt(sp.price)}</button></div>`;
   }
   return h;
 }

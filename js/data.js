@@ -15,7 +15,7 @@ export const VARIANTS = [
 /** Tanks, in the order they unlock. */
 export const TANKS = [
   { id: "bowl", short: "Starter",   name: "Starter Tank", type: "fresh", cap: 6,  cost: 0,        mult: 1,   blurb: "Small and cosy" },
-  { id: "family", short: "Family", name: "Family Tank",  type: "fresh", cap: 16, cost: 200,      mult: 2.5, blurb: "Room for a proper community" },
+  { id: "family", short: "Family", name: "Family Tank",  type: "fresh", cap: 16, cost: 120,      mult: 2.5, blurb: "Room for a proper community" },
   { id: "show", short: "Show",   name: "Show Tank",    type: "fresh", cap: 32, cost: 14000,    mult: 8,   blurb: "Glass wall, big crowds" },
   { id: "reef", short: "Reef",   name: "Coral Reef",   type: "reef",  cap: 40, cost: 320000,   mult: 40,  blurb: "Salt water and bright colours" },
   { id: "deep", short: "Deep",   name: "Deep Sea",     type: "deep",  cap: 56, cost: 40000000, mult: 700, blurb: "Cold, dark and very strange" },
