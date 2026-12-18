@@ -1,0 +1,9 @@
+{
+  "name": "aquarium",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/sim.test.mjs",
+    "sim": "node tests/player.mjs"
+  }
+}

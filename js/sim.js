@@ -1,0 +1,333 @@
+// The whole economy and tank life, with no DOM: it runs headless for tests and for offline progress.
+import { TANKS, SPECIES, SPECIES_BY_ID, VARIANTS, GEAR, PLANTS, DECOR, BIZ, ITEM_GROWTH, ROOM_TEMP, TYPE_TEMP, OFFLINE_HOURS, OFFLINE_EFF, ACHIEVEMENTS } from "./data.js";
+
+export const SAVE_VERSION = 1;
+export const DISPLAY_RATE = 0.003; // coins per second per coin of fish value, before bonuses
+let rand = Math.random;
+export const setRng = (f) => { rand = f; };
+
+const blankTank = (owned) => ({ owned, fish: [], plants: {}, decor: {}, gear: { filter: 0, heater: 0, chiller: 0, feeder: 0, aerator: 0, light: 0 }, dirt: 10, temp: ROOM_TEMP, setTemp: null, food: 60, cleanCd: 0, sellT: 0 });
+
+export function newGame(now = Date.now()) {
+  const s = {
+    v: SAVE_VERSION, t: 0, coins: 40, nextId: 1, last: now,
+    tanks: TANKS.map((_, i) => blankTank(i === 0)),
+    biz: { visitor: 0, caretaker: 0, salt: 0, seller: 0, glass: 0 },
+    dex: {}, ach: [], tipsSeen: 0,
+    stats: { born: 0, sold: 0, bought: 0, died: 0, earned: 0, rescued: 0, fed: 0 },
+    settings: { keep: 2, autoSell: true },
+    events: [], achT: 0,
+  };
+  for (let i = 0; i < 3; i++) addFish(s, 0, "guppy", 0, 0, false);
+  return s;
+}
+
+// ---------- derived numbers ----------
+export const gearLevel = (t, k) => t.gear[k] || 0;
+export const gearValue = (t, k) => (t.gear[k] ? GEAR[k].effect[t.gear[k] - 1] : null);
+export const isAdult = (f) => f.age >= SPECIES_BY_ID[f.sp].mature;
+export const growth = (f) => Math.min(1, f.age / SPECIES_BY_ID[f.sp].mature);
+export const fishUnits = (t) => t.fish.reduce((a, f) => a + SPECIES_BY_ID[f.sp].size, 0);
+export const capacity = (s, ti) => Math.floor(TANKS[ti].cap * (1 + (gearValue(s.tanks[ti], "aerator") || 0) + 0.1 * s.biz.glass));
+export const plantSlots = (ti) => 3 + Math.floor(TANKS[ti].cap / 6);
+export const decorSlots = (ti) => 2 + Math.floor(TANKS[ti].cap / 8);
+const count = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+export const plantCount = (t) => count(t.plants);
+export const decorCount = (t) => count(t.decor);
+
+export function beautyPoints(t) {
+  let p = 0;
+  for (const it of PLANTS) p += (t.plants[it.id] || 0) * it.beauty;
+  for (const it of DECOR) p += (t.decor[it.id] || 0) * it.beauty;
+  return p;
+}
+// a full set of the best plants and decor roughly triples what visitors pay; lights add more
+const beautyRef = (ti) => {
+  const type = TANKS[ti].type;
+  const best = (list) => Math.max(...list.filter((i) => i.types.includes(type)).map((i) => i.beauty));
+  return plantSlots(ti) * best(PLANTS) + decorSlots(ti) * best(DECOR);
+};
+export const beautyMult = (t, ti) => 1 + 2 * Math.min(1, beautyPoints(t) / beautyRef(ti)) * (1 + (gearValue(t, "light") || 0));
+export const dexBonus = (s) => {
+  const n = Object.keys(s.dex).length;
+  const full = SPECIES.filter((sp) => VARIANTS.every((_, v) => s.dex[sp.id + ":" + v])).length;
+  return 1 + n * 0.01 + full * 0.1;
+};
+export const bizMult = (s) => 1 + 0.25 * s.biz.visitor;
+export const mutationChance = (s, t) => 0.07 * (1 + (gearValue(t, "light") || 0) * 1.5 + s.biz.salt * 0.25);
+export const breedSpeed = (s) => 1 + 0.25 * s.biz.salt;
+
+/** Where a tank's temperature settles, given its gear and the temperature you ask for. */
+export function targetTemp(t, type) {
+  const want = t.setTemp ?? TYPE_TEMP[type];
+  const heat = gearValue(t, "heater"), cool = gearValue(t, "chiller");
+  if (want > ROOM_TEMP) return heat ? Math.min(want, heat) : ROOM_TEMP;
+  if (want < ROOM_TEMP) return cool ? Math.max(want, cool) : ROOM_TEMP;
+  return ROOM_TEMP;
+}
+
+export function cleanPower(t) {
+  return (gearValue(t, "filter") || 0) + plantCount(t) * 0.015;
+}
+export const wasteRate = (t) => t.fish.reduce((a, f) => a + SPECIES_BY_ID[f.sp].size * 0.012, 0) + (t.food > 80 ? 0.04 : 0);
+
+export const sellValue = (f) => {
+  const sp = SPECIES_BY_ID[f.sp];
+  return sp.value * VARIANTS[f.v].mult * (isAdult(f) ? 1 : 0.35);
+};
+const displayValue = (f) => SPECIES_BY_ID[f.sp].value * VARIANTS[f.v].mult * DISPLAY_RATE;
+
+export function tankIncome(s, ti) {
+  const t = s.tanks[ti];
+  if (!t.owned) return 0;
+  let sum = 0;
+  for (const f of t.fish) if (isAdult(f)) sum += displayValue(f) * Math.max(0, f.health) ** 2;
+  return sum * beautyMult(t, ti) * bizMult(s) * dexBonus(s);
+}
+export const totalIncome = (s) => s.tanks.reduce((a, _, i) => a + tankIncome(s, i), 0);
+
+export const gearCost = (t, ti, k) => {
+  const lvl = t.gear[k];
+  return lvl >= GEAR[k].cost.length ? null : Math.round(GEAR[k].cost[lvl] * TANKS[ti].mult);
+};
+export const itemCost = (t, item, owned) => Math.round(item.cost * ITEM_GROWTH ** (owned || 0));
+export const bizCost = (s, k) => (s.biz[k] >= BIZ[k].max ? null : BIZ[k].cost(s.biz[k]));
+export const offlineCap = (s) => OFFLINE_HOURS[s.biz.caretaker] * 3600;
+export const keepCount = (s) => (s.biz.seller >= 2 ? s.settings.keep : 2);
+
+// ---------- actions (each returns true if it did something) ----------
+const emit = (s, e) => { if (s.events.length < 80) s.events.push(e); };
+function earn(s, n) { s.coins += n; s.stats.earned += n; }
+
+function discover(s, sp, v, fromBirth) {
+  const key = sp + ":" + v;
+  if (!s.dex[key]) { s.dex[key] = 1; emit(s, { type: "dex", sp, v }); }
+}
+function addFish(s, ti, sp, v, age, birth) {
+  const f = { id: s.nextId++, sp, v, age, health: 1 };
+  s.tanks[ti].fish.push(f);
+  discover(s, sp, v);
+  if (birth) { s.stats.born++; emit(s, { type: "born", ti, id: f.id }); }
+  return f;
+}
+
+export function canBuyFish(s, ti, spId) {
+  const sp = SPECIES_BY_ID[spId], t = s.tanks[ti];
+  return t.owned && sp.type === TANKS[ti].type && sp.tank <= ti && fishUnits(t) + sp.size <= capacity(s, ti);
+}
+export function buyFish(s, ti, spId) {
+  const sp = SPECIES_BY_ID[spId];
+  if (!canBuyFish(s, ti, spId) || s.coins < sp.price) return false;
+  s.coins -= sp.price; s.stats.bought++;
+  addFish(s, ti, spId, 0, 0, false);
+  emit(s, { type: "buy" });
+  return true;
+}
+export function sellFish(s, ti, id) {
+  const t = s.tanks[ti], i = t.fish.findIndex((f) => f.id === id);
+  if (i < 0) return 0;
+  const gain = Math.round(sellValue(t.fish[i]));
+  t.fish.splice(i, 1);
+  earn(s, gain); s.stats.sold++;
+  emit(s, { type: "sold", ti, gain, id });
+  return gain;
+}
+export function feed(s, ti) {
+  const t = s.tanks[ti];
+  if (!t.owned || t.food >= 98) return false;
+  t.food = Math.min(100, t.food + 50); s.stats.fed++;
+  emit(s, { type: "feed", ti });
+  return true;
+}
+export function clean(s, ti) {
+  const t = s.tanks[ti];
+  if (!t.owned || t.cleanCd > 0 || t.dirt < 3) return false;
+  t.dirt = Math.max(0, t.dirt - 65); t.cleanCd = 12;
+  emit(s, { type: "clean", ti });
+  return true;
+}
+export function setTemp(s, ti, delta) {
+  const t = s.tanks[ti];
+  const cur = t.setTemp ?? TYPE_TEMP[TANKS[ti].type];
+  t.setTemp = Math.max(2, Math.min(34, cur + delta));
+  return true;
+}
+export function buyGear(s, ti, k) {
+  const t = s.tanks[ti], cost = t.owned ? gearCost(t, ti, k) : null;
+  if (cost == null || s.coins < cost) return false;
+  s.coins -= cost; t.gear[k]++;
+  emit(s, { type: "buy" });
+  return true;
+}
+export function buyPlant(s, ti, id) {
+  const t = s.tanks[ti], it = PLANTS.find((p) => p.id === id);
+  if (!t.owned || !it.types.includes(TANKS[ti].type) || plantCount(t) >= plantSlots(ti)) return false;
+  const cost = itemCost(t, it, t.plants[id]);
+  if (s.coins < cost) return false;
+  s.coins -= cost; t.plants[id] = (t.plants[id] || 0) + 1;
+  emit(s, { type: "buy" });
+  return true;
+}
+export function buyDecor(s, ti, id) {
+  const t = s.tanks[ti], it = DECOR.find((p) => p.id === id);
+  if (!t.owned || !it.types.includes(TANKS[ti].type) || decorCount(t) >= decorSlots(ti)) return false;
+  const cost = itemCost(t, it, t.decor[id]);
+  if (s.coins < cost) return false;
+  s.coins -= cost; t.decor[id] = (t.decor[id] || 0) + 1;
+  emit(s, { type: "buy" });
+  return true;
+}
+export function buyBiz(s, k) {
+  const cost = bizCost(s, k);
+  if (cost == null || s.coins < cost) return false;
+  s.coins -= cost; s.biz[k]++;
+  emit(s, { type: "buy" });
+  return true;
+}
+export function unlockTank(s, ti) {
+  const t = s.tanks[ti];
+  if (t.owned || !s.tanks[ti - 1]?.owned || s.coins < TANKS[ti].cost) return false;
+  s.coins -= TANKS[ti].cost; t.owned = true; t.setTemp = null;
+  emit(s, { type: "tank", ti });
+  return true;
+}
+export const setKeep = (s, n) => { s.settings.keep = Math.max(1, Math.min(6, n)); };
+
+/** Sell every adult beyond `keep` of each colour, cheapest first. Returns the coins made. */
+export function sellSurplus(s, ti, keep, untilFraction = 0) {
+  const t = s.tanks[ti];
+  let gain = 0;
+  const groups = {};
+  for (const f of t.fish) if (isAdult(f)) (groups[f.sp + ":" + f.v] ||= []).push(f);
+  const spare = [];
+  for (const g of Object.values(groups)) g.sort((a, b) => b.health - a.health).slice(keep).forEach((f) => spare.push(f));
+  spare.sort((a, b) => sellValue(a) - sellValue(b));
+  for (const f of spare) {
+    if (untilFraction && fishUnits(t) <= capacity(s, ti) * untilFraction) break;
+    gain += sellFish(s, ti, f.id);
+  }
+  return gain;
+}
+
+// ---------- the tick ----------
+export function step(s, dt, offlineEff = 0) {
+  const off = offlineEff > 0;
+  s.t += dt;
+  const mult = bizMult(s) * dexBonus(s);
+  s.tanks.forEach((t, ti) => {
+    if (!t.owned) return;
+    const T = TANKS[ti];
+    t.cleanCd = Math.max(0, t.cleanCd - dt);
+    // temperature drifts toward what the gear can hold
+    const target = targetTemp(t, T.type);
+    const d = target - t.temp, mv = 0.05 * dt;
+    t.temp += Math.abs(d) < mv ? d : Math.sign(d) * mv;
+    const units = fishUnits(t);
+    // food
+    const feeder = gearValue(t, "feeder");
+    t.food = Math.max(0, t.food - units * 0.03 * dt);
+    if (feeder && units <= feeder && t.food < 35) t.food = Math.min(100, t.food + 50);
+    // water
+    t.dirt = Math.max(0, Math.min(100, t.dirt + (wasteRate(t) - cleanPower(t)) * dt));
+    if (off) { t.food = Math.max(t.food, 40); t.dirt = Math.min(t.dirt, 55); }
+    const starving = t.food <= 0;
+    const dirtStress = t.dirt > 70 ? (t.dirt - 70) / 30 : 0;
+    // life
+    for (let i = t.fish.length - 1; i >= 0; i--) {
+      const f = t.fish[i], sp = SPECIES_BY_ID[f.sp];
+      f.age += dt;
+      const [lo, hi] = sp.temp;
+      const tempStress = t.temp < lo ? Math.min(2, (lo - t.temp) / 4) : t.temp > hi ? Math.min(2, (t.temp - hi) / 4) : 0;
+      const stress = dirtStress + (starving ? 1 : 0) + tempStress * 0.5;
+      if (stress > 0) f.health -= 0.005 * stress * dt;
+      else f.health = Math.min(1, f.health + 0.012 * dt);
+      if (off) f.health = Math.max(f.health, 0.5);
+      if (f.health < 0.3) f.low = true;
+      else if (f.low && f.health > 0.8) { f.low = false; s.stats.rescued++; }
+      if (f.health <= 0) {
+        t.fish.splice(i, 1); s.stats.died++;
+        emit(s, { type: "died", ti, id: f.id, name: sp.name });
+      }
+    }
+    // income from visitors
+    const eff = off ? offlineEff : 1;
+    const inc = tankIncome(s, ti) * dt * eff;
+    if (inc) earn(s, inc);
+    // breeding
+    breed(s, ti, dt, eff);
+    // the auto-seller makes room when a tank is nearly full
+    if (s.biz.seller > 0 && s.settings.autoSell) {
+      t.sellT += dt;
+      if (t.sellT >= 6) {
+        t.sellT = 0;
+        if (fishUnits(t) >= capacity(s, ti) * 0.9) sellSurplus(s, ti, keepCount(s), 0.8);
+      }
+    }
+  });
+  s.achT -= dt;
+  if (s.achT <= 0) { s.achT = 2; checkAchievements(s); }
+  if (!off) s.last = Date.now();
+}
+
+function breed(s, ti, dt, eff) {
+  const t = s.tanks[ti];
+  const bySp = {};
+  for (const f of t.fish) if (isAdult(f) && f.health > 0.6) (bySp[f.sp] ||= []).push(f);
+  const cap = capacity(s, ti);
+  const mut = mutationChance(s, t);
+  for (const [spId, adults] of Object.entries(bySp)) {
+    if (adults.length < 2) continue;
+    const sp = SPECIES_BY_ID[spId];
+    const pairs = Math.min(Math.floor(adults.length / 2), 5);
+    let expect = (pairs / sp.breed) * breedSpeed(s) * dt * eff;
+    let births = Math.floor(expect); if (rand() < expect - births) births++;
+    for (let b = 0; b < births; b++) {
+      if (fishUnits(t) + sp.size > cap || t.dirt > 85 || (t.food <= 0 && !eff)) break;
+      const p = adults[Math.floor(rand() * adults.length)], q = adults[Math.floor(rand() * adults.length)];
+      let v = rand() < 0.5 ? p.v : q.v;
+      if (rand() < mut) v = Math.max(0, Math.min(VARIANTS.length - 1, v + (rand() < 0.6 ? 1 : -1)));
+      addFish(s, ti, spId, v, 0, true);
+    }
+  }
+}
+
+function checkAchievements(s) {
+  for (const a of ACHIEVEMENTS) {
+    if (s.ach.includes(a.id) || !a.test(s)) continue;
+    s.ach.push(a.id);
+    s.coins += a.reward;
+    emit(s, { type: "ach", id: a.id });
+  }
+}
+
+/** Catch up for time away: capped, at a reduced rate, and nothing dies. Returns a report. */
+export function offline(s, seconds) {
+  const cap = offlineCap(s);
+  const secs = Math.max(0, Math.min(seconds, cap));
+  const eff = OFFLINE_EFF[s.biz.caretaker];
+  const before = { coins: s.coins, born: s.stats.born, sold: s.stats.sold, dex: Object.keys(s.dex).length, ach: s.ach.length };
+  const stepSize = 5;
+  for (let t = 0; t < secs; t += stepSize) step(s, Math.min(stepSize, secs - t), eff);
+  s.events.length = 0;
+  return { away: seconds, counted: secs, capped: seconds > cap, eff, coins: s.coins - before.coins, born: s.stats.born - before.born, sold: s.stats.sold - before.sold, dex: Object.keys(s.dex).length - before.dex, ach: s.ach.length - before.ach };
+}
+
+// ---------- saving ----------
+export function serialize(s) {
+  const { events, ...rest } = s;
+  return JSON.stringify(rest);
+}
+export function deserialize(text, now = Date.now()) {
+  let o;
+  try { o = JSON.parse(text); } catch { return null; }
+  if (!o || typeof o !== "object" || !Array.isArray(o.tanks)) return null;
+  // fill in anything a newer version added, so older saves keep loading
+  const base = newGame(now);
+  const s = { ...base, ...o, biz: { ...base.biz, ...o.biz }, stats: { ...base.stats, ...o.stats }, settings: { ...base.settings, ...o.settings }, dex: o.dex || {}, ach: o.ach || [], events: [] };
+  s.tanks = TANKS.map((_, i) => {
+    const src = o.tanks[i] || {}, b = blankTank(!!src.owned);
+    return { ...b, ...src, gear: { ...b.gear, ...src.gear }, plants: { ...src.plants }, decor: { ...src.decor }, fish: (src.fish || []).filter((f) => SPECIES_BY_ID[f.sp]).map((f) => ({ health: 1, v: 0, ...f })) };
+  });
+  if (!s.tanks[0].owned) s.tanks[0].owned = true;
+  return s;
+}

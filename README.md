@@ -1,0 +1,23 @@
+# Aquarium
+
+Run an aquarium. Start with one small tank and a few guppies, keep them fed, warm and clean, breed them, sell the extras, and grow from a family tank to a coral reef and a deep-sea exhibit. Breeding turns up new colours for your fishdex.
+
+**Play:** https://zach-shirley.github.io/aquarium/
+
+## How it plays
+- Tap the water to feed. Adults of a species breed on their own while there is room.
+- Visitors pay a little every second for each adult fish on show; selling a fish pays once. Plants and decor make visitors pay more.
+- Fish need the right temperature, clean water and food. Buy filters, heaters, chillers and auto-feeders in the Shop.
+- Five tanks (freshwater, reef, deep sea), 20 species, six colours each, 22 goals.
+- Away time is paid at a reduced rate, capped, and nothing dies while you are gone.
+
+## Code
+Plain JavaScript and canvas, no dependencies and no build step. Sound is synthesised in code.
+
+- `js/data.js` species, tanks, gear and goals
+- `js/sim.js` the whole economy (runs headless)
+- `js/art.js` drawing fish, plants and decor
+- `js/main.js` the tank, screens and saving
+- `npm test` rules tests; `npm run sim` plays the game with a simulated player to measure pacing
+
+All rights reserved; source is public to read.
