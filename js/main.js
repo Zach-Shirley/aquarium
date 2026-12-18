@@ -309,7 +309,7 @@ function coach() {
   if (view.ti !== 0 || s.tanks[1].owned) return null;
   if (s.stats.fed < 1) return "Tap the water to feed your guppies.";
   if (s.stats.sold < 1 && S.fishUnits(t) < 5) return "Young fish grow up in about 40 seconds. Adults breed on their own.";
-  if (s.stats.sold < 1) return "Open Fish and sell a spare guppy to make room for more.";
+  if (s.stats.sold < 1) return `Full tank: open Fish and sell a spare guppy. Goal: ${fmt(TANKS[1].cost)} coins for the Family Tank.`;
   if (S.plantCount(t) < 1 && s.tanks.every((x, i) => i === 0 || !x.owned)) return "Buy a plant in Shop. Pretty tanks earn more from visitors.";
   if (t.gear.filter < 1 && s.tanks.every((x, i) => i === 0 || !x.owned)) return "Buy a filter in Shop so the water stays clean.";
   const next = s.tanks.findIndex((x) => !x.owned);
@@ -344,7 +344,7 @@ function fishPanel() {
   for (const f of t.fish) { const k = f.sp + ":" + f.v; (groups[k] ||= { sp: f.sp, v: f.v, n: 0, adults: 0, value: 0 }); groups[k].n++; if (S.isAdult(f)) groups[k].adults++; }
   const list = Object.values(groups).sort((a, b) => SPECIES_BY_ID[b.sp].value * VARIANTS[b.v].mult - SPECIES_BY_ID[a.sp].value * VARIANTS[a.v].mult);
   h += `<h3>Your fish (${t.fish.length})</h3>`;
-  if (list.length) h += `<div class="note">Tap Keep on a colour you want to breed from: it is never sold, and kept fish are picked as parents far more often. Two parents of one colour breed it up more often.</div>`;
+  if (list.length) h += `<div class="note">Keep a colour to breed it up: it is never sold and is picked as a parent far more often.</div>`;
   if (!list.length) h += `<div class="note">The tank is empty. Buy some fish below.</div>`;
   const keep = S.keepCount(s);
   const spare = list.reduce((a, g) => a + (s.locked[g.sp + ":" + g.v] ? 0 : Math.max(0, g.adults - keep)), 0);
