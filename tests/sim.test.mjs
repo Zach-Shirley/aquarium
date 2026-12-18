@@ -200,12 +200,12 @@ test("a full tank still breeds while you are away, and kept colours get bred up"
   assert.ok(a.top >= 2, "a colour step happened, top=" + a.top);
 });
 
-test("a tour group pays triple for a while, then leaves, and never counts while away", () => {
+test("a tour group pays double for a while, then leaves, and never counts while away", () => {
   const s = fresh(2); s.tanks[0].fish.forEach((f) => { f.age = 999; });
   const base = S.totalIncome(s);
   s.rushIn = 0; S.step(s, 1);
   assert.ok(s.rush > 30);
-  assert.ok(Math.abs(S.totalIncome(s) / base - 3) < 0.4);
+  assert.ok(Math.abs(S.totalIncome(s) / base - 2) < 0.4);
   run(s, 45); assert.equal(s.rush, 0);
   s.rush = 30; S.offline(s, 600); assert.equal(s.rush, 0);
 });

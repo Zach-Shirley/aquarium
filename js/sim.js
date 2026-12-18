@@ -2,7 +2,7 @@
 import { TANKS, SPECIES, SPECIES_BY_ID, VARIANTS, GEAR, PLANTS, DECOR, BIZ, ITEM_GROWTH, ROOM_TEMP, TYPE_TEMP, OFFLINE_HOURS, OFFLINE_EFF, ACHIEVEMENTS } from "./data.js";
 
 export const SAVE_VERSION = 1;
-export const RUSH_MULT = 3, RUSH_LEN = 40; // a tour group: visitors pay triple for a short while
+export const RUSH_MULT = 2, RUSH_LEN = 40; // a tour group: visitors pay double for a short while
 export const DISPLAY_RATE = 0.003; // coins per second per coin of fish value, before bonuses
 let rand = Math.random;
 export const setRng = (f) => { rand = f; };

@@ -10,7 +10,7 @@ Run an aquarium. Start with one small tank and a few guppies, keep them fed, war
 - Fish need the right temperature, clean water and food. Buy filters, heaters, chillers and auto-feeders in the Shop.
 - Seven tanks (freshwater, two reefs, two deep-sea), 34 species, six colours each (204 fishdex entries), 31 goals.
 - Colour breeding: tap Keep on a colour and it is never sold and is picked as a parent far more often; two parents of one colour breed it up more often. Climbing to Prism is a long hunt. Away, a full tank still turns over so kept colours climb a little.
-- Tour groups: every 7-11 minutes a coach of visitors arrives and pays triple for 40 seconds (not counted while away).
+- Tour groups: every 7-11 minutes a coach of visitors arrives and pays double for 40 seconds (not counted while away).
 - Away time is paid at a reduced rate, capped, and nothing dies while you are gone.
 
 ## Code

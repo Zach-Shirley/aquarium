@@ -244,7 +244,7 @@ function handleEvents() {
   for (const e of s.events) {
     if (e.type === "born") { if (e.ti === view.ti) { const q = ents.get(e.id); sparks.push({ x: rnd(80, W - 80), y: rnd(80, H - 120), life: 0 }); } if (Math.random() < 0.4) audio.sfx.born(); }
     else if (e.type === "dex") { toast(`New in the fishdex: ${VARIANTS[e.v].name} ${SPECIES_BY_ID[e.sp].name}`, "gold"); audio.sfx.dex(); dirty = true; }
-    else if (e.type === "rush") { toast("🚌 A tour group arrived: visitors pay ×3 for 40 seconds!", "gold"); audio.sfx.ach(); }
+    else if (e.type === "rush") { toast("🚌 A tour group arrived: visitors pay ×2 for 40 seconds!", "gold"); audio.sfx.ach(); }
     else if (e.type === "ach") { const a = ACHIEVEMENTS.find((x) => x.id === e.id); toast(`🏆 ${a.name}: +${fmt(a.reward)} coins`, "gold"); audio.sfx.ach(); dirty = true; }
     else if (e.type === "died") { toast(`${e.ti === view.ti ? "" : TANKS[e.ti].name + ": "}a ${e.name} died. Check food, water and temperature.`, "bad"); audio.sfx.bad(); }
     else if (e.type === "gift") toast("Two new guppies moved in. Everyone starts again somewhere!", "good");
@@ -273,7 +273,7 @@ function issues() {
 function updateStatic() {
   const t = tank(), T = TANKS[view.ti];
   $("coins").textContent = fmt(Math.floor(s.coins));
-  $("rate").textContent = fmt(S.totalIncome(s)) + (s.rush > 0 ? " ×3 🚌" : "");
+  $("rate").textContent = fmt(S.totalIncome(s)) + (s.rush > 0 ? " ×2 🚌" : "");
   const units = S.fishUnits(t), cap = S.capacity(s, view.ti);
   const water = Math.max(0, 100 - t.dirt);
   const temps = t.fish.map((f) => SPECIES_BY_ID[f.sp].temp);
