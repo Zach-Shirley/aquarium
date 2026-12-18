@@ -22,12 +22,15 @@ export function play({ seed = 1, hours = 8, every = 3, log = false, careless = f
       if (top >= 0 && !done(sp.id)) s.locked[sp.id + ":" + top] = 1;
     }
   };
+  // rotation: a species that blocks another (temperature clash) for ROTATE_H hours is sold and rests for REST_H hours
+  const ROTATE_H = Number(process.env.ROTATE_H || 3), REST_H = Number(process.env.REST_H || 6);
+  const since = {}, rest = {};
   const huntTank = (ti) => {
     const t = s.tanks[ti], T = TANKS[ti];
     const room = () => S.capacity(s, ti) - S.fishUnits(t);
     const achLo = S.gearValue(t, "chiller") ? Math.min(ROOM, S.gearValue(t, "chiller")) : ROOM;
     const achHi = S.gearValue(t, "heater") ? Math.max(ROOM, S.gearValue(t, "heater")) : ROOM;
-    const targets = SPECIES.filter((sp) => sp.type === T.type && sp.tank <= ti && !done(sp.id) && !t.fish.some((f) => f.sp === sp.id)).sort((a, b) => b.value / b.size - a.value / a.size);
+    const targets = SPECIES.filter((sp) => sp.type === T.type && sp.tank <= ti && !done(sp.id) && !(rest[sp.id] > s.t) && !t.fish.some((f) => f.sp === sp.id)).sort((a, b) => b.value / b.size - a.value / a.size);
     for (const sp of targets) {
       const lo = Math.max(sp.temp[0], achLo), hi = Math.min(sp.temp[1], achHi);
       if (lo > hi) {
@@ -37,8 +40,16 @@ export function play({ seed = 1, hours = 8, every = 3, log = false, careless = f
       }
       if (s.coins < sp.price * 3) continue;
       const clash = t.fish.filter((f) => SPECIES_BY_ID[f.sp].temp[1] < lo || SPECIES_BY_ID[f.sp].temp[0] > hi);
-      if (clash.some((f) => !done(f.sp))) continue;
+      const stuck = clash.filter((f) => !done(f.sp));
+      if (stuck.length) {
+        for (const f of t.fish) since[ti + ":" + f.sp] ??= s.t;
+        if (!process.env.NOROTATE && stuck.every((f) => s.t - since[ti + ":" + f.sp] >= ROTATE_H * 3600)) {
+          for (const f of stuck) rest[f.sp] = s.t + REST_H * 3600;
+          marks.rotations = (marks.rotations || 0) + 1;
+        } else continue;
+      }
       clash.forEach((f) => S.sellFish(s, ti, f.id));
+      for (const k of Object.keys(since)) if (!t.fish.some((f) => k === ti + ":" + f.sp)) delete since[k];
       let guard = 0;
       while (room() < sp.size * 2 && guard++ < 30) {
         const cand = t.fish.filter((f) => S.isAdult(f) && done(f.sp)).sort((a, b) => S.sellValue(a) - S.sellValue(b))[0]
