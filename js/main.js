@@ -429,7 +429,7 @@ function dexAdvice(sp) {
   else {
     const fit = s.tanks.map((t, ti) => ({ t, ti })).filter(({ t, ti }) => t.owned && TANKS[ti].type === sp.type && sp.tank <= ti)
       .map(({ ti }) => ({ ti, room: S.capacity(s, ti) - S.fishUnits(s.tanks[ti]) })).filter((x) => x.room >= sp.size * 2).sort((x, y) => y.room - x.room)[0];
-    if (fit) where = `Buy two in the Fish tab: ${name(fit.ti)} has room (${Math.floor(fit.room)} free).`;
+    if (fit) where = `${top > 0 ? `You hold none now, so breed up from Wild again. ` : ""}Buy two in the Fish tab: ${name(fit.ti)} has room (${Math.floor(fit.room)} free).`;
     else if (s.tanks.some((t, ti) => t.owned && TANKS[ti].type === sp.type && sp.tank <= ti)) where = "No tank has room: sell some spares in the Fish tab first.";
     else where = "You need a tank that fits it first.";
   }
