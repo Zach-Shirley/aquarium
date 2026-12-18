@@ -76,7 +76,7 @@ test("gear: heater and chiller reach their limits and no further", () => {
   t.gear.heater = 3;
   assert.equal(S.targetTemp(t, "fresh"), 30);
   t.setTemp = 6; t.gear.chiller = 1;
-  assert.equal(S.targetTemp(t, "deep"), 15);
+  assert.equal(S.targetTemp(t, "deep"), 9);
 });
 
 test("colours: lineages move one step at a time and every variant has a price", () => {

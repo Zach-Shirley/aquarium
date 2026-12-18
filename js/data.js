@@ -5,22 +5,22 @@ export const ROOM_TEMP = 21;
 /** Variants, ordered by rarity: a lineage climbs one step at a time through mutations. */
 export const VARIANTS = [
   { name: "Wild",   mult: 1,   hue: 0,    sat: 0,   lit: 0 },
-  { name: "Sunset", mult: 1.3, hue: 28,   sat: 8,   lit: 3 },
-  { name: "Gold",   mult: 1.8, hue: 52,   sat: 14,  lit: 8 },
-  { name: "Azure",  mult: 2.6, hue: 175,  sat: 10,  lit: 4 },
-  { name: "Orchid", mult: 4.2, hue: 280,  sat: 6,   lit: 6 },
+  { name: "Dusk",   mult: 1.3, hue: 40,   sat: 8,   lit: 3 },
+  { name: "Dawn",   mult: 1.8, hue: 95,   sat: 14,  lit: 8 },
+  { name: "Mist",   mult: 2.6, hue: 165,  sat: 10,  lit: 4 },
+  { name: "Bloom",  mult: 4.2, hue: 235,  sat: 6,   lit: 6 },
   { name: "Prism",  mult: 8,   hue: 0,    sat: 20,  lit: 12 },
 ];
 
 /** Tanks, in the order they unlock. */
 export const TANKS = [
-  { id: "bowl",   name: "Starter Tank", type: "fresh", cap: 6,  cost: 0,        mult: 1,   blurb: "Small and cosy" },
-  { id: "family", name: "Family Tank",  type: "fresh", cap: 16, cost: 200,      mult: 2.5, blurb: "Room for a proper community" },
-  { id: "show",   name: "Show Tank",    type: "fresh", cap: 32, cost: 14000,    mult: 8,   blurb: "Glass wall, big crowds" },
-  { id: "reef",   name: "Coral Reef",   type: "reef",  cap: 40, cost: 320000,   mult: 40,  blurb: "Salt water and bright colours" },
-  { id: "deep",   name: "Deep Sea",     type: "deep",  cap: 56, cost: 40000000, mult: 700, blurb: "Cold, dark and very strange" },
-  { id: "grand",  name: "Grand Reef",   type: "reef",  cap: 64, cost: 3e9,      mult: 6000,  blurb: "A whole wall of living colour" },
-  { id: "abyss",  name: "The Abyss",    type: "deep",  cap: 80, cost: 1.5e11,   mult: 50000, blurb: "Where the light never reaches" },
+  { id: "bowl", short: "Starter",   name: "Starter Tank", type: "fresh", cap: 6,  cost: 0,        mult: 1,   blurb: "Small and cosy" },
+  { id: "family", short: "Family", name: "Family Tank",  type: "fresh", cap: 16, cost: 200,      mult: 2.5, blurb: "Room for a proper community" },
+  { id: "show", short: "Show",   name: "Show Tank",    type: "fresh", cap: 32, cost: 14000,    mult: 8,   blurb: "Glass wall, big crowds" },
+  { id: "reef", short: "Reef",   name: "Coral Reef",   type: "reef",  cap: 40, cost: 320000,   mult: 40,  blurb: "Salt water and bright colours" },
+  { id: "deep", short: "Deep",   name: "Deep Sea",     type: "deep",  cap: 56, cost: 40000000, mult: 700, blurb: "Cold, dark and very strange" },
+  { id: "grand", short: "Grand",  name: "Grand Reef",   type: "reef",  cap: 64, cost: 3e9,      mult: 6000,  blurb: "A whole wall of living colour" },
+  { id: "abyss", short: "Abyss",  name: "The Abyss",    type: "deep",  cap: 80, cost: 1.5e11,   mult: 50000, blurb: "Where the light never reaches" },
 ];
 export const TYPE_NAMES = { fresh: "Freshwater", reef: "Reef", deep: "Deep sea" };
 export const TYPE_TEMP = { fresh: 25, reef: 26, deep: 6 };
@@ -71,7 +71,7 @@ export const SPECIES_BY_ID = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
 export const GEAR = {
   filter:  { name: "Filter",       cost: [25, 220, 2000, 20000, 220000], effect: [0.10, 0.25, 0.5, 1.0, 2.0], desc: (v) => `Cleans ${v}/s` },
   heater:  { name: "Heater",       cost: [40, 420, 5200],               effect: [24, 27, 31],              desc: (v) => `Warms to ${v}°C` },
-  chiller: { name: "Chiller",      cost: [320, 3200, 32000],            effect: [15, 9, 4],                desc: (v) => `Cools to ${v}°C` },
+  chiller: { name: "Chiller",      cost: [320, 3200, 32000],            effect: [9, 5, 2],                desc: (v) => `Cools to ${v}°C` },
   feeder:  { name: "Auto-feeder",  cost: [60, 800, 12000],              effect: [10, 28, 999],             desc: (v) => v >= 999 ? "Feeds any tank" : `Feeds up to ${v} fish units` },
   aerator: { name: "Air pump",     cost: [90, 900, 9000],               effect: [0.1, 0.22, 0.4],          desc: (v) => `+${Math.round(v * 100)}% room for fish` },
   light:   { name: "Show lights",  cost: [120, 1200, 15000],            effect: [0.1, 0.25, 0.5],          desc: (v) => `+${Math.round(v * 100)}% looks and mutations` },

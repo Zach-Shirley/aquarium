@@ -34,9 +34,9 @@ function welcomeBack() {
   const r = S.offline(s, gap);
   s.last = Date.now();
   if (gap < 120 && !r.coins) return;
-  $("welcomebody").innerHTML = `<p>You were away <b>${dur(r.away)}</b>${r.capped ? ` (the caretaker covers ${dur(r.counted)})` : ""}.</p>
+  $("welcomebody").innerHTML = `<p>You were away <b>${dur(r.away)}</b>${r.capped ? `, but only the first ${dur(r.counted)} count` : ""}.</p>
     <ul><li>🪙 <b>+${fmt(r.coins)}</b> coins from visitors and sales</li>${r.born ? `<li>🐟 ${r.born} fry hatched</li>` : ""}${r.sold ? `<li>💰 ${r.sold} extra fish sold</li>` : ""}${r.dex ? `<li>📖 ${r.dex} new fishdex entries</li>` : ""}${r.ach ? `<li>🏆 ${r.ach} goal${r.ach > 1 ? "s" : ""} reached</li>` : ""}</ul>
-    <p>Away time pays ${Math.round(r.eff * 100)}% and fish are looked after. ${s.biz.caretaker < 3 && s.coins >= S.bizCost(s, "caretaker") ? "You can afford a night caretaker in Shop: longer, better away time." : ""}</p>`;
+    <p>Away time pays ${Math.round(r.eff * 100)}% and fish are looked after. ${s.biz.caretaker < 3 && (r.capped || r.away > 7200) && s.coins >= S.bizCost(s, "caretaker") ? "A night caretaker (Shop) would stretch this and pay more." : ""}</p>`;
   $("welcome").hidden = false; paused = true;
 }
 welcomeBack();
@@ -257,7 +257,7 @@ function issues() {
   for (const f of t.fish) {
     const sp = SPECIES_BY_ID[f.sp];
     if (target < sp.temp[0] - 0.5) { out.push(["bad", `Too cold for ${sp.name}s (they need ${sp.temp[0]}–${sp.temp[1]}°C). ${S.gearValue(t, "heater") ? "Raise the temperature." : "A heater would help."}`]); break; }
-    if (target > sp.temp[1] + 0.5) { out.push([ "bad", `Too warm for ${sp.name}s (they need ${sp.temp[0]}–${sp.temp[1]}°C). ${T.type === "deep" || S.gearValue(t, "chiller") ? "Lower the temperature." : "A chiller would help."}`]); break; }
+    if (target > sp.temp[1] + 0.5) { out.push([ "bad", `Too warm for ${sp.name}s (they need ${sp.temp[0]}–${sp.temp[1]}°C). ${S.gearValue(t, "chiller") ? "Lower the temperature." : "Buy a chiller in Shop."}`]); break; }
   }
   return out;
 }
@@ -277,7 +277,7 @@ function updateStatic() {
   $("feed").disabled = t.food >= 98;
   $("clean").disabled = t.cleanCd > 0 || t.dirt < 3;
   $("clean").textContent = t.cleanCd > 0 ? `🧽 ${Math.ceil(t.cleanCd)}s` : "🧽 Clean";
-  const want = t.setTemp ?? TYPE_TEMP[T.type];
+  const want = t.setTemp ?? (S.gearValue(t, "heater") || S.gearValue(t, "chiller") || T.type === "deep" ? TYPE_TEMP[T.type] : ROOM_TEMP);
   $("tset").textContent = Math.round(want) + "°";
   const [tlo, thi] = S.tempRange(t);
   $("tup").disabled = want >= thi; $("tdown").disabled = want <= tlo;
@@ -291,11 +291,11 @@ function updateStatic() {
   // tank tabs
   const next = s.tanks.findIndex((x) => !x.owned);
   const tabs = TANKS.map((tk, i) => {
-    if (s.tanks[i].owned) return `<button type="button" role="tab" data-ti="${i}" aria-selected="${i === view.ti}">${tk.name}</button>`;
-    if (i === next) return `<button type="button" class="locked" data-ti="${i}" data-buy="1">🔒 ${tk.name} · ${fmt(tk.cost)}</button>`;
+    if (s.tanks[i].owned) return `<button type="button" role="tab" data-ti="${i}" aria-selected="${i === view.ti}">${tk.short}</button>`;
+    if (i === next) return `<button type="button" class="locked" data-ti="${i}" data-buy="1">🔒 ${tk.short} · ${fmt(tk.cost)}</button>`;
     return "";
   }).join("");
-  if (tabs !== tabsHtml) { tabsHtml = tabs; $("tanktabs").innerHTML = tabs; }
+  if (tabs !== tabsHtml) { tabsHtml = tabs; $("tanktabs").innerHTML = tabs; $("tanktabs").querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: "center", block: "nearest" }); }
   // coach
   const c = coach();
   $("coach").hidden = !c; if (c) $("coach").textContent = "➜ " + c;
@@ -334,20 +334,21 @@ const pips = (n, max) => `<span class="pips">${Array.from({ length: max }, (_, i
 function fishPanel() {
   const t = tank(), T = TANKS[view.ti], ti = view.ti;
   const units = S.fishUnits(t), cap = S.capacity(s, ti);
-  let h = `<h3>${T.name} · ${TYPE_NAMES[T.type]}</h3><div class="note">Room: ${Math.ceil(units)} of ${cap} fish units. Adults of a species breed on their own while there is room.</div><div class="bar"><u style="width:${Math.min(100, (units / cap) * 100)}%"></u></div>`;
+  let h = `<h3>${T.name}${T.name.toLowerCase().includes(TYPE_NAMES[T.type].toLowerCase().split(" ")[0]) ? "" : " · " + TYPE_NAMES[T.type]}</h3><div class="note">Room: ${Math.ceil(units)} of ${cap} fish units. Adults of a species breed on their own while there is room.</div><div class="bar"><u style="width:${Math.min(100, (units / cap) * 100)}%"></u></div>`;
   // what you own
   const groups = {};
   for (const f of t.fish) { const k = f.sp + ":" + f.v; (groups[k] ||= { sp: f.sp, v: f.v, n: 0, adults: 0, value: 0 }); groups[k].n++; if (S.isAdult(f)) groups[k].adults++; }
   const list = Object.values(groups).sort((a, b) => SPECIES_BY_ID[b.sp].value * VARIANTS[b.v].mult - SPECIES_BY_ID[a.sp].value * VARIANTS[a.v].mult);
   h += `<h3>Your fish (${t.fish.length})</h3>`;
+  if (list.length) h += `<div class="note">Tap Keep on a colour you want to breed from: Sell spares and the auto-seller will never sell it.</div>`;
   if (!list.length) h += `<div class="note">The tank is empty. Buy some fish below.</div>`;
   const keep = S.keepCount(s);
-  const spare = list.reduce((a, g) => a + Math.max(0, g.adults - keep), 0);
+  const spare = list.reduce((a, g) => a + (s.locked[g.sp + ":" + g.v] ? 0 : Math.max(0, g.adults - keep)), 0);
   if (spare) h += `<div class="row"><div class="txt"><b>Sell spares</b><small>Keeps ${keep} adults of each colour${spare ? `, sells ${spare}` : ""}</small></div><button class="btn sell" data-act="sellall">Sell ${spare}</button></div>`;
   if (s.biz.seller > 0) h += `<div class="row"><div class="txt"><b>Auto-seller</b><small>${s.settings.autoSell ? "On: sells spares when the tank is 90% full" : "Off"}${s.biz.seller >= 2 ? ` · keeps ${s.settings.keep}` : ""}</small></div><div class="btns"><button class="btn alt" data-act="autosell">${s.settings.autoSell ? "Turn off" : "Turn on"}</button>${s.biz.seller >= 2 ? `<button class="btn alt" data-act="keepdn">−</button><button class="btn alt" data-act="keepup">+</button>` : ""}</div></div>`;
   for (const g of list) {
     const sp = SPECIES_BY_ID[g.sp];
-    h += `<div class="row"><img alt="" src="${art.fishIcon(g.sp, g.v)}"><div class="txt"><b>${VARIANTS[g.v].name} ${sp.name}</b> ×${g.n}<small>${g.adults} adult · sells ${fmt(Math.round(sp.value * VARIANTS[g.v].mult))} each${s.locked[g.sp + ":" + g.v] ? " · locked" : ""}</small></div><div class="btns"><button class="btn alt" data-act="lock" data-sp="${g.sp}" data-v="${g.v}" aria-label="Lock this colour" title="Locked colours are never sold by Sell spares or the auto-seller">${s.locked[g.sp + ":" + g.v] ? "🔒" : "🔓"}</button><button class="btn sell" data-act="sell1" data-sp="${g.sp}" data-v="${g.v}">Sell 1</button></div></div>`;
+    h += `<div class="row"><img alt="" src="${art.fishIcon(g.sp, g.v)}"><div class="txt"><b>${VARIANTS[g.v].name} ${sp.name}</b> ×${g.n}<small>${g.adults} adult · sells ${fmt(Math.round(sp.value * VARIANTS[g.v].mult))} each${s.locked[g.sp + ":" + g.v] ? " · kept safe" : ""}</small></div><div class="btns"><button class="btn alt" data-act="lock" data-sp="${g.sp}" data-v="${g.v}" aria-label="Keep this colour" title="Kept colours are never sold by Sell spares or the auto-seller">${s.locked[g.sp + ":" + g.v] ? "🔒 Kept" : "🔓 Keep"}</button><button class="btn sell" data-act="sell1" data-sp="${g.sp}" data-v="${g.v}">Sell 1</button></div></div>`;
   }
   // what you can buy
   h += `<h3>Buy fish</h3>`;
@@ -356,7 +357,7 @@ function fishPanel() {
     const locked = sp.tank > ti;
     const can = S.canBuyFish(s, ti, sp.id);
     const badTemp = !locked && (target < sp.temp[0] - 0.5 || target > sp.temp[1] + 0.5);
-    h += `<div class="row ${locked ? "locked" : ""}"><img alt="" src="${art.fishIcon(sp.id, 0)}"><div class="txt"><b>${sp.name}</b><small>${locked ? `Needs the ${TANKS[sp.tank].name}` : `Sells ${fmt(sp.value)} · ${sp.temp[0]}–${sp.temp[1]}°C · size ${sp.size}`}</small>${badTemp ? `<small class="warn">Not happy at ${target.toFixed(0)}°C: ${target < sp.temp[0] ? (S.gearValue(t, "heater") ? "raise the temperature (or a stronger heater)" : "buy a heater in Shop") : (T.type === "deep" || S.gearValue(t, "chiller") ? "lower the temperature (or a stronger chiller)" : "needs a chiller")}</small>` : ""}${!locked && !can && units + sp.size > cap ? `<small class="warn">No room</small>` : ""}</div><button class="btn" data-act="buyfish" data-sp="${sp.id}" ${!locked && can && s.coins >= sp.price ? "" : "disabled"}>${fmt(sp.price)}</button></div>`;
+    h += `<div class="row ${locked ? "locked" : ""}"><img alt="" src="${art.fishIcon(sp.id, 0)}"><div class="txt"><b>${sp.name}</b><small>${locked ? `Needs the ${TANKS[sp.tank].name}` : `Sells ${fmt(sp.value)} · ${sp.temp[0]}–${sp.temp[1]}°C · size ${sp.size}`}</small>${badTemp ? `<small class="warn">Not happy at ${target.toFixed(0)}°C: ${target < sp.temp[0] ? (S.gearValue(t, "heater") ? "raise the temperature (or a stronger heater)" : "buy a heater in Shop") : (S.gearValue(t, "chiller") ? "lower the temperature (or a stronger chiller)" : "buy a chiller in Shop")}</small>` : ""}${!locked && !can && units + sp.size > cap ? `<small class="warn">No room</small>` : ""}</div><button class="btn" data-act="buyfish" data-sp="${sp.id}" ${!locked && can && s.coins >= sp.price ? "" : "disabled"}>${fmt(sp.price)}</button></div>`;
   }
   return h;
 }
@@ -368,7 +369,7 @@ function shopPanel() {
     // warm tanks get heaters, the cold deep tank gets chillers; the other would do nothing
     if ((k === "heater" && T.type === "deep") || (k === "chiller" && T.type !== "deep")) continue;
     const g = GEAR[k], lvl = t.gear[k], cost = S.gearCost(t, ti, k);
-    h += `<div class="row"><div class="txt"><b>${g.name}</b>${pips(lvl, g.cost.length)}<small>${lvl ? "Now: " + g.desc(g.effect[lvl - 1]) : "Not installed"}${cost != null ? ` · next: ${g.desc(g.effect[lvl])}` : " · maxed"}</small>${k === "chiller" ? `<small>Deep-sea fish need 2–9°C: level 2 or better</small>` : ""}</div><button class="btn" data-act="gear" data-k="${k}" ${cost != null && s.coins >= cost ? "" : "disabled"}>${cost == null ? "Max" : fmt(cost)}</button></div>`;
+    h += `<div class="row"><div class="txt"><b>${g.name}</b>${pips(lvl, g.cost.length)}<small>${lvl ? "Now: " + g.desc(g.effect[lvl - 1]) : "Not installed"}${cost != null ? ` · next: ${g.desc(g.effect[lvl])}` : " · maxed"}</small></div><button class="btn" data-act="gear" data-k="${k}" ${cost != null && s.coins >= cost ? "" : "disabled"}>${cost == null ? "Max" : fmt(cost)}</button></div>`;
   }
   const slotsP = S.plantSlots(ti), slotsD = S.decorSlots(ti);
   h += `<h3>Plants (${S.plantCount(t)}/${slotsP})</h3>`;
@@ -404,7 +405,7 @@ function dexPanel() {
     for (const sp of SPECIES.filter((x) => x.type === type)) {
       const found = VARIANTS.filter((_, v) => s.dex[sp.id + ":" + v]).length;
       const seen = found > 0;
-      h += `<div class="dexname"><b>${seen ? sp.name : "???"}</b><span>${found}/6</span></div>${(() => { const nv = VARIANTS.findIndex((_, v) => v > 0 && !s.dex[sp.id + ":" + v] && s.dex[sp.id + ":" + (v - 1)]); return nv > 0 ? `<div class="note" style="margin:0 0 3px;font-size:12px">Next: ${VARIANTS[nv].name}. It can hatch from ${VARIANTS[nv - 1].name} parents.</div>` : ""; })()}<div class="dexgrid">` + VARIANTS.map((vr, v) => s.dex[sp.id + ":" + v] ? `<div class="cell got" title="${vr.name}"><img alt="${vr.name} ${sp.name}" src="${art.fishIcon(sp.id, v)}"></div>` : `<div class="cell">?</div>`).join("") + `</div>`;
+      h += `<div class="dexname"><b>${seen ? sp.name : "???"}</b><span>${found}/6</span></div>${(() => { const nv = VARIANTS.findIndex((_, v) => v > 0 && !s.dex[sp.id + ":" + v] && s.dex[sp.id + ":" + (v - 1)]); return nv > 0 ? `<div class="note" style="margin:0 0 3px;font-size:12px">Next: ${VARIANTS[nv].name}. It can hatch from ${VARIANTS[nv - 1].name} parents sharing a tank (about 7% of hatches).</div>` : ""; })()}<div class="dexgrid">` + VARIANTS.map((vr, v) => s.dex[sp.id + ":" + v] ? `<div class="cell got" title="${vr.name}"><img alt="${vr.name} ${sp.name}" src="${art.fishIcon(sp.id, v)}"></div>` : `<div class="cell">?</div>`).join("") + `</div>`;
     }
   }
   return h;
