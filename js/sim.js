@@ -315,6 +315,17 @@ function breed(s, ti, dt, eff) {
     let expect = (pairs / sp.breed) * breedSpeed(s) * dt * eff;
     let births = Math.floor(expect); if (rand() < expect - births) births++;
     for (let b = 0; b < births; b++) {
+      if (eff < 1 && fishUnits(t) + sp.size > cap) {
+        // away: a full tank still turns over. A spare adult of an unkept colour is sold to make room for the fry.
+        const same = (f) => adults.filter((g) => g.v === f.v).length;
+        // spare = an unkept colour, or more than three adults of a kept one
+        const spare = adults.filter((f) => t.fish.includes(f) && (!s.locked[f.sp + ":" + f.v] || same(f) > 3));
+        if (spare.length && adults.length > 2) {
+          const g = spare.sort((a, b) => sellValue(a) - sellValue(b))[0];
+          sellFish(s, ti, g.id); adults.splice(adults.indexOf(g), 1);
+          if (adults.length < 2) break;
+        }
+      }
       if (fishUnits(t) + sp.size > cap || t.dirt > 85 || (t.food <= 0 && !eff)) break;
       const p = pickParent(s, adults), q = pickParent(s, adults);
       let v = rand() < 0.5 ? p.v : q.v;

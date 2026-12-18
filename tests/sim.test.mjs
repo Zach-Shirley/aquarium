@@ -184,3 +184,18 @@ test("kept colours are picked as parents, so you can breed a colour up", () => {
   const kept = countUp(true), loose = countUp(false);
   assert.ok(kept > loose * 1.3, `kept ${kept} vs loose ${loose}`);
 });
+
+test("a full tank still breeds while you are away, and kept colours get bred up", () => {
+  const go = (lock) => {
+    const s = fresh(9); const t = s.tanks[0];
+    t.fish = []; t.gear.filter = 5; t.gear.feeder = 3; s.biz.caretaker = 1;
+    for (let i = 0; i < 6; i++) t.fish.push({ id: s.nextId++, sp: "guppy", v: i === 0 ? 1 : 0, age: 999, health: 1 });
+    if (lock) s.locked["guppy:1"] = 1;
+    const r = S.offline(s, 8 * 3600);
+    return { r, top: Math.max(...Object.keys(s.dex).filter((k) => k.startsWith("guppy:")).map((k) => +k.split(":")[1])), keptAlive: t.fish.some((f) => f.v >= 1) };
+  };
+  const a = go(true);
+  assert.ok(a.r.born > 5, "born " + a.r.born);
+  assert.ok(a.keptAlive);
+  assert.ok(a.top >= 2, "a colour step happened, top=" + a.top);
+});
