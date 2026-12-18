@@ -282,7 +282,7 @@ function updateStatic() {
   const [tlo, thi] = S.tempRange(t);
   $("tup").disabled = want >= thi; $("tdown").disabled = want <= tlo;
   const tn = $("tnote");
-  tn.hidden = !(Math.abs(t.temp - want) > 0.6 || (want > thi - 0.01 && !S.gearValue(t, "heater") && T.type !== "deep"));
+  tn.hidden = !(Math.abs(t.temp - want) > 0.6);
   tn.textContent = Math.abs(t.temp - want) > 0.6 && S.targetTemp(t, T.type) !== want
     ? `Wants ${Math.round(want)}° but ${want > ROOM_TEMP ? "this tank has no heater strong enough" : "no chiller strong enough"}: it holds ${S.targetTemp(t, T.type).toFixed(0)}°.`
     : `Warming or cooling to ${Math.round(want)}°…`;
