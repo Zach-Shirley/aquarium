@@ -15,7 +15,7 @@ export const VARIANTS = [
 /** Tanks, in the order they unlock. */
 export const TANKS = [
   { id: "bowl",   name: "Starter Tank", type: "fresh", cap: 6,  cost: 0,        mult: 1,   blurb: "Small and cosy" },
-  { id: "family", name: "Family Tank",  type: "fresh", cap: 16, cost: 260,      mult: 2.5, blurb: "Room for a proper community" },
+  { id: "family", name: "Family Tank",  type: "fresh", cap: 16, cost: 200,      mult: 2.5, blurb: "Room for a proper community" },
   { id: "show",   name: "Show Tank",    type: "fresh", cap: 32, cost: 14000,    mult: 8,   blurb: "Glass wall, big crowds" },
   { id: "reef",   name: "Coral Reef",   type: "reef",  cap: 40, cost: 320000,   mult: 40,  blurb: "Salt water and bright colours" },
   { id: "deep",   name: "Deep Sea",     type: "deep",  cap: 56, cost: 40000000, mult: 700, blurb: "Cold, dark and very strange" },
@@ -26,8 +26,8 @@ export const TYPE_TEMP = { fresh: 25, reef: 26, deep: 6 };
 // shape: body length factor, tail kind, dorsal kind; pattern: none|stripe|spot|bars|neon|band
 export const SPECIES = [
   // freshwater
-  { id: "guppy",    name: "Guppy",         type: "fresh", tank: 0, price: 8,        value: 9,        size: 1,   mature: 40,  breed: 24,  temp: [18, 30], hue: 200, shape: { len: 1.7, tail: "fan",  dorsal: 0, pattern: "spot" },   school: 0.4, depth: 0.45 },
-  { id: "tetra",    name: "Neon Tetra",    type: "fresh", tank: 0, price: 22,       value: 26,       size: 1,   mature: 70,  breed: 55,  temp: [22, 27], hue: 190, shape: { len: 2.1, tail: "fork", dorsal: 0, pattern: "neon" },   school: 1,   depth: 0.4 },
+  { id: "guppy",    name: "Guppy",         type: "fresh", tank: 0, price: 8,        value: 12,       size: 1,   mature: 40,  breed: 24,  temp: [18, 30], hue: 200, shape: { len: 1.7, tail: "fan",  dorsal: 0, pattern: "spot" },   school: 0.4, depth: 0.45 },
+  { id: "tetra",    name: "Neon Tetra",    type: "fresh", tank: 0, price: 24,       value: 34,       size: 1,   mature: 70,  breed: 55,  temp: [22, 27], hue: 190, shape: { len: 2.1, tail: "fork", dorsal: 0, pattern: "neon" },   school: 1,   depth: 0.4 },
   { id: "platy",    name: "Platy",         type: "fresh", tank: 1, price: 66, value: 80,       size: 1,   mature: 80,  breed: 60,  temp: [20, 28], hue: 20,  shape: { len: 1.8, tail: "fan",  dorsal: 0, pattern: "band" },   school: 0.5, depth: 0.55 },
   { id: "molly",    name: "Molly",         type: "fresh", tank: 1, price: 125, value: 150,      size: 1.5, mature: 100, breed: 75,  temp: [22, 28], hue: 245, shape: { len: 1.9, tail: "fan",  dorsal: 1, pattern: "none" },   school: 0.3, depth: 0.5 },
   { id: "goldfish", name: "Goldfish",      type: "fresh", tank: 1, price: 250, value: 300,      size: 2,   mature: 130, breed: 100, temp: [14, 25], hue: 30,  shape: { len: 1.5, tail: "ribbon", dorsal: 0, pattern: "none" }, school: 0.2, depth: 0.55 },

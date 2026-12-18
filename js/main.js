@@ -36,14 +36,14 @@ function welcomeBack() {
   if (gap < 120 && !r.coins) return;
   $("welcomebody").innerHTML = `<p>You were away <b>${dur(r.away)}</b>${r.capped ? ` (the caretaker covers ${dur(r.counted)})` : ""}.</p>
     <ul><li>🪙 <b>+${fmt(r.coins)}</b> coins from visitors and sales</li>${r.born ? `<li>🐟 ${r.born} fry hatched</li>` : ""}${r.sold ? `<li>💰 ${r.sold} extra fish sold</li>` : ""}${r.dex ? `<li>📖 ${r.dex} new fishdex entries</li>` : ""}${r.ach ? `<li>🏆 ${r.ach} goal${r.ach > 1 ? "s" : ""} reached</li>` : ""}</ul>
-    <p>Away time pays ${Math.round(r.eff * 100)}% and fish are looked after. ${s.biz.caretaker < 3 ? "A night caretaker stretches this." : ""}</p>`;
+    <p>Away time pays ${Math.round(r.eff * 100)}% and fish are looked after. ${s.biz.caretaker < 3 && s.coins >= S.bizCost(s, "caretaker") ? "You can afford a night caretaker in Shop: longer, better away time." : ""}</p>`;
   $("welcome").hidden = false; paused = true;
 }
 welcomeBack();
 $("welcomeok").onclick = () => { $("welcome").hidden = true; paused = false; audio.unlock(); audio.sfx.coin(); };
 
 // ---------- the tank (client-side life) ----------
-let W = 640, H = 400, scale = 1; // world units: about 1.4 screen pixels each
+let W = 640, H = 400, scale = 1, unit = 1.4; // world units: about 1.4 screen pixels each
 const ents = new Map(); // fish id -> motion
 let flakes = [], bubbles = [], pops = [], sparks = [], popT = 0, vip = null, vipT = 90;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -52,7 +52,7 @@ const tank = () => s.tanks[view.ti];
 function resize() {
   const r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
-  W = r.width / 1.4; H = r.height / 1.4; scale = canvas.width / W;
+  unit = Math.max(1.4, Math.min(2.2, r.width / 480)); W = r.width / unit; H = r.height / unit; scale = canvas.width / W;
   for (const e of ents.values()) { e.x = Math.min(e.x, W - 30); e.y = Math.min(e.y, H - 70); }
 }
 window.addEventListener("resize", resize);
@@ -218,10 +218,11 @@ $("fishcard").addEventListener("click", (e) => {
 
 // ---------- toasts and events ----------
 function toast(text, kind = "") {
+  for (const old of $("toasts").children) if (old.textContent === text) return;
   const el = document.createElement("div");
   el.className = "toast " + kind; el.textContent = text;
   const box = $("toasts");
-  while (box.children.length > 3) box.firstChild.remove();
+  while (box.children.length > 2) box.firstChild.remove();
   box.appendChild(el);
   setTimeout(() => el.remove(), 3500);
 }
@@ -236,7 +237,8 @@ function handleEvents() {
     if (e.type === "born") { if (e.ti === view.ti) { const q = ents.get(e.id); sparks.push({ x: rnd(80, W - 80), y: rnd(80, H - 120), life: 0 }); } if (Math.random() < 0.4) audio.sfx.born(); }
     else if (e.type === "dex") { toast(`New in the fishdex: ${VARIANTS[e.v].name} ${SPECIES_BY_ID[e.sp].name}`, "gold"); audio.sfx.dex(); dirty = true; }
     else if (e.type === "ach") { const a = ACHIEVEMENTS.find((x) => x.id === e.id); toast(`🏆 ${a.name}: +${fmt(a.reward)} coins`, "gold"); audio.sfx.ach(); dirty = true; }
-    else if (e.type === "died") { toast(`A ${e.name} died. Check food, water and temperature.`, "bad"); audio.sfx.bad(); }
+    else if (e.type === "died") { toast(`${e.ti === view.ti ? "" : TANKS[e.ti].name + ": "}a ${e.name} died. Check food, water and temperature.`, "bad"); audio.sfx.bad(); }
+    else if (e.type === "gift") toast("Two new guppies moved in. Everyone starts again somewhere!", "good");
     else if (e.type === "tank") { toast(`${TANKS[e.ti].name} is yours!`, "good"); view.ti = e.ti; ents.clear(); audio.sfx.ach(); dirty = true; }
     else if (e.type === "buy") audio.sfx.buy();
     else if (e.type === "sold") audio.sfx.coin();
@@ -277,6 +279,13 @@ function updateStatic() {
   $("clean").textContent = t.cleanCd > 0 ? `🧽 ${Math.ceil(t.cleanCd)}s` : "🧽 Clean";
   const want = t.setTemp ?? TYPE_TEMP[T.type];
   $("tset").textContent = Math.round(want) + "°";
+  const [tlo, thi] = S.tempRange(t);
+  $("tup").disabled = want >= thi; $("tdown").disabled = want <= tlo;
+  const tn = $("tnote");
+  tn.hidden = !(Math.abs(t.temp - want) > 0.6 || (want > thi - 0.01 && !S.gearValue(t, "heater") && T.type !== "deep"));
+  tn.textContent = Math.abs(t.temp - want) > 0.6 && S.targetTemp(t, T.type) !== want
+    ? `Wants ${Math.round(want)}° but ${want > ROOM_TEMP ? "this tank has no heater strong enough" : "no chiller strong enough"}: it holds ${S.targetTemp(t, T.type).toFixed(0)}°.`
+    : `Warming or cooling to ${Math.round(want)}°…`;
   const list = issues(), box = $("issue");
   if (list.length) { box.hidden = false; box.className = list[0][0] === "warn" ? "warn" : ""; box.textContent = list[0][1]; } else box.hidden = true;
   // tank tabs
@@ -293,6 +302,7 @@ function updateStatic() {
 }
 function coach() {
   const t = s.tanks[0];
+  if (view.ti !== 0 || s.tanks[1].owned) return null;
   if (s.stats.fed < 1) return "Tap the water to feed your guppies.";
   if (s.stats.sold < 1 && S.fishUnits(t) < 5) return "Young fish grow up in about 40 seconds. Adults breed on their own.";
   if (s.stats.sold < 1) return "Open Fish and sell a spare guppy to make room for more.";
@@ -310,8 +320,12 @@ $("tanktabs").addEventListener("click", (e) => {
 });
 $("feed").onclick = () => { audio.unlock(); doFeed(); };
 $("clean").onclick = () => { audio.unlock(); S.clean(s, view.ti); dirty = true; };
-$("tup").onclick = () => { S.setTemp(s, view.ti, 1); audio.sfx.click(); };
-$("tdown").onclick = () => { S.setTemp(s, view.ti, -1); audio.sfx.click(); };
+function nudgeTemp(d) {
+  if (S.setTemp(s, view.ti, d)) audio.sfx.click();
+  else toast(d > 0 ? "A heater (Shop) is needed to go warmer, or a better one." : "A chiller (Shop) is needed to go cooler, or a better one.", "");
+}
+$("tup").onclick = () => nudgeTemp(1);
+$("tdown").onclick = () => nudgeTemp(-1);
 
 // ---------- panel ----------
 const gearName = (k, lvl) => GEAR[k].name + (lvl ? ` ${"I".repeat(Math.min(lvl, 3)) === "I".repeat(lvl) ? "I".repeat(lvl) : lvl}` : "");
@@ -342,7 +356,7 @@ function fishPanel() {
     const locked = sp.tank > ti;
     const can = S.canBuyFish(s, ti, sp.id);
     const badTemp = !locked && (target < sp.temp[0] - 0.5 || target > sp.temp[1] + 0.5);
-    h += `<div class="row ${locked ? "locked" : ""}"><img alt="" src="${art.fishIcon(sp.id, 0)}"><div class="txt"><b>${sp.name}</b><small>${locked ? `Needs the ${TANKS[sp.tank].name}` : `Sells ${fmt(sp.value)} · ${sp.temp[0]}–${sp.temp[1]}°C · size ${sp.size}`}</small>${badTemp ? `<small class="warn">Not happy at ${target.toFixed(0)}°C right now</small>` : ""}${!locked && !can && units + sp.size > cap ? `<small class="warn">No room</small>` : ""}</div><button class="btn" data-act="buyfish" data-sp="${sp.id}" ${!locked && can && s.coins >= sp.price ? "" : "disabled"}>${fmt(sp.price)}</button></div>`;
+    h += `<div class="row ${locked ? "locked" : ""}"><img alt="" src="${art.fishIcon(sp.id, 0)}"><div class="txt"><b>${sp.name}</b><small>${locked ? `Needs the ${TANKS[sp.tank].name}` : `Sells ${fmt(sp.value)} · ${sp.temp[0]}–${sp.temp[1]}°C · size ${sp.size}`}</small>${badTemp ? `<small class="warn">Not happy at ${target.toFixed(0)}°C: ${target < sp.temp[0] ? (S.gearValue(t, "heater") ? "raise the temperature (or a stronger heater)" : "buy a heater in Shop") : (T.type === "deep" || S.gearValue(t, "chiller") ? "lower the temperature (or a stronger chiller)" : "needs a chiller")}</small>` : ""}${!locked && !can && units + sp.size > cap ? `<small class="warn">No room</small>` : ""}</div><button class="btn" data-act="buyfish" data-sp="${sp.id}" ${!locked && can && s.coins >= sp.price ? "" : "disabled"}>${fmt(sp.price)}</button></div>`;
   }
   return h;
 }
@@ -351,10 +365,10 @@ function shopPanel() {
   const t = tank(), T = TANKS[view.ti], ti = view.ti;
   let h = `<h3>${T.name} gear</h3>`;
   for (const k of GEAR_ORDER) {
+    // warm tanks get heaters, the cold deep tank gets chillers; the other would do nothing
+    if ((k === "heater" && T.type === "deep") || (k === "chiller" && T.type !== "deep")) continue;
     const g = GEAR[k], lvl = t.gear[k], cost = S.gearCost(t, ti, k);
-    // the deep tank is cold; a heater there would be useless
-    const relevant = !(k === "chiller" && T.type === "fresh" && false);
-    h += `<div class="row"><div class="txt"><b>${g.name}</b>${pips(lvl, g.cost.length)}<small>${lvl ? "Now: " + g.desc(g.effect[lvl - 1]) : "Not installed"}${cost != null ? ` · next: ${g.desc(g.effect[lvl])}` : " · maxed"}</small></div><button class="btn" data-act="gear" data-k="${k}" ${cost != null && s.coins >= cost ? "" : "disabled"}>${cost == null ? "Max" : fmt(cost)}</button></div>`;
+    h += `<div class="row"><div class="txt"><b>${g.name}</b>${pips(lvl, g.cost.length)}<small>${lvl ? "Now: " + g.desc(g.effect[lvl - 1]) : "Not installed"}${cost != null ? ` · next: ${g.desc(g.effect[lvl])}` : " · maxed"}</small>${k === "chiller" ? `<small>Deep-sea fish need 2–9°C: level 2 or better</small>` : ""}</div><button class="btn" data-act="gear" data-k="${k}" ${cost != null && s.coins >= cost ? "" : "disabled"}>${cost == null ? "Max" : fmt(cost)}</button></div>`;
   }
   const slotsP = S.plantSlots(ti), slotsD = S.decorSlots(ti);
   h += `<h3>Plants (${S.plantCount(t)}/${slotsP})</h3>`;
@@ -365,7 +379,7 @@ function shopPanel() {
   h += `<h3>Decor (${S.decorCount(t)}/${slotsD})</h3>`;
   for (const it of DECOR.filter((p) => p.types.includes(T.type))) {
     const n = t.decor[it.id] || 0, cost = S.itemCost(t, it, n);
-    h += `<div class="row"><div class="txt"><b>${it.name}</b> ${n ? "×" + n : ""}<small>Looks +${it.beauty}</small></div><button class="btn" data-act="decor" data-id="${it.id}" ${s.coins >= cost && S.decorCount(t) < slotsD ? "" : "disabled"}>${fmt(cost)}</button></div>`;
+    h += `<div class="row"><div class="txt"><b>${it.name}</b> ${n ? "×" + n : ""}<small>Looks +${it.beauty}</small></div><button class="btn" data-act="decor" data-id="${it.id}" ${s.coins >= cost && S.decorCount(t) < slotsD && n < 3 ? "" : "disabled"}>${n >= 3 ? "Max 3" : fmt(cost)}</button></div>`;
   }
   h += `<div class="note">Looks multiply what visitors pay for this tank: now ×${S.beautyMult(t, ti).toFixed(2)}.</div>`;
   h += `<h3>The whole aquarium</h3>`;

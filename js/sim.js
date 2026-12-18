@@ -146,10 +146,18 @@ export function clean(s, ti) {
   emit(s, { type: "clean", ti });
   return true;
 }
+/** The warmest and coolest the gear in a tank can hold. */
+export function tempRange(t) {
+  const heat = gearValue(t, "heater"), cool = gearValue(t, "chiller");
+  return [cool ? Math.min(ROOM_TEMP, cool) : ROOM_TEMP, heat ? Math.max(ROOM_TEMP, heat) : ROOM_TEMP];
+}
 export function setTemp(s, ti, delta) {
   const t = s.tanks[ti];
   const cur = t.setTemp ?? TYPE_TEMP[TANKS[ti].type];
-  t.setTemp = Math.max(2, Math.min(34, cur + delta));
+  const [lo, hi] = tempRange(t);
+  const next = Math.max(lo, Math.min(hi, cur + delta));
+  if (next === cur && (cur + delta > hi || cur + delta < lo)) return false;
+  t.setTemp = next;
   return true;
 }
 export function buyGear(s, ti, k) {
@@ -170,7 +178,7 @@ export function buyPlant(s, ti, id) {
 }
 export function buyDecor(s, ti, id) {
   const t = s.tanks[ti], it = DECOR.find((p) => p.id === id);
-  if (!t.owned || !it.types.includes(TANKS[ti].type) || decorCount(t) >= decorSlots(ti)) return false;
+  if (!t.owned || !it.types.includes(TANKS[ti].type) || decorCount(t) >= decorSlots(ti) || (t.decor[id] || 0) >= 3) return false;
   const cost = itemCost(t, it, t.decor[id]);
   if (s.coins < cost) return false;
   s.coins -= cost; t.decor[id] = (t.decor[id] || 0) + 1;
@@ -271,6 +279,11 @@ export function step(s, dt, offlineEff = 0) {
       }
     }
   });
+  // never leave a player stuck with an empty aquarium and no money for fish
+  if (!off && s.coins < 8 && s.tanks.every((t) => !t.fish.length)) {
+    addFish(s, 0, "guppy", 0, 40, false); addFish(s, 0, "guppy", 0, 40, false);
+    emit(s, { type: "gift" });
+  }
   s.achT -= dt;
   if (s.achT <= 0) { s.achT = 2; checkAchievements(s); }
   if (!off) s.last = Date.now();
