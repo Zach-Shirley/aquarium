@@ -317,6 +317,8 @@ function coach() {
   const t = s.tanks[0];
   if (view.ti !== 0 || s.tanks[1].owned) return null;
   if (s.stats.fed < 1) return "Tap the water to feed your guppies.";
+  if (t.dirt > 40) return "The water is getting cloudy: tap Clean.";
+  if (s.coins >= TANKS[1].cost) return `You can afford the Family Tank (${fmt(TANKS[1].cost)} coins): tap its tab above to buy it.`;
   if (s.stats.sold < 1 && S.fishUnits(t) < 5) return "Young fish grow up in about 40 seconds. Adults breed on their own.";
   if (s.stats.sold < 1) return `Full tank: open Fish and sell a spare guppy. Goal: ${fmt(TANKS[1].cost)} coins for the Family Tank.`;
   if (S.plantCount(t) < 1 && s.tanks.every((x, i) => i === 0 || !x.owned)) return "Buy a plant in Shop. Pretty tanks earn more from visitors.";
@@ -429,7 +431,7 @@ function dexAdvice(sp) {
   else {
     const fit = s.tanks.map((t, ti) => ({ t, ti })).filter(({ t, ti }) => t.owned && TANKS[ti].type === sp.type && sp.tank <= ti)
       .map(({ ti }) => ({ ti, room: S.capacity(s, ti) - S.fishUnits(s.tanks[ti]) })).filter((x) => x.room >= sp.size * 2).sort((x, y) => y.room - x.room)[0];
-    if (fit) where = `${top > 0 ? `You hold none now, so breed up from Wild again. ` : ""}Buy two in the Fish tab: ${name(fit.ti)} has room (${Math.floor(fit.room)} free).`;
+    if (fit) where = `None in your tanks now. Buy two Wild ones in the Fish tab (${name(fit.ti)} has room, ${Math.floor(fit.room)} free), then breed them up to ${VARIANTS[nv].name}.`;
     else if (s.tanks.some((t, ti) => t.owned && TANKS[ti].type === sp.type && sp.tank <= ti)) where = "No tank has room: sell some spares in the Fish tab first.";
     else where = "You need a tank that fits it first.";
   }
