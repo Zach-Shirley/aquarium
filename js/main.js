@@ -346,10 +346,12 @@ $("tdown").onclick = () => nudgeTemp(-1);
 const gearName = (k, lvl) => GEAR[k].name + (lvl ? ` ${"I".repeat(Math.min(lvl, 3)) === "I".repeat(lvl) ? "I".repeat(lvl) : lvl}` : "");
 const pips = (n, max) => `<span class="pips">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>`;
 
+const HOWTO = `<ol class="how"><li><b>Feed</b> the fish: tap the water or press Feed.</li><li>Adults <b>breed</b> on their own. When the tank is full, <b>sell spares</b> in the Fish tab.</li><li>Visitors pay you for every fish. Save up for the <b>next tank</b>, and keep the water clean (Clean button).</li><li>New colours hatch now and then: <b>Keep</b> one so it is never sold, then breed it up. The Fishdex shows what is missing.</li></ol>`;
 function fishPanel() {
   const t = tank(), T = TANKS[view.ti], ti = view.ti;
   const units = S.fishUnits(t), cap = S.capacity(s, ti);
   let h = `<h3>${T.name}${T.name.toLowerCase().includes(TYPE_NAMES[T.type].toLowerCase().split(" ")[0]) ? "" : " · " + TYPE_NAMES[T.type]}</h3><div class="note">Room: ${Math.ceil(units)} of ${cap} fish units. Adults of a species breed on their own while there is room.</div><div class="bar"><u style="width:${Math.min(100, (units / cap) * 100)}%"></u></div>`;
+  if (!s.tanks[1].owned) h += `<div class="note"><b>How it works</b>${HOWTO}</div>`;
   // what you own
   const groups = {};
   for (const f of t.fish) { const k = f.sp + ":" + f.v; (groups[k] ||= { sp: f.sp, v: f.v, n: 0, adults: 0, value: 0 }); groups[k].n++; if (S.isAdult(f)) groups[k].adults++; }
@@ -377,15 +379,19 @@ function fishPanel() {
   return h;
 }
 
+const shopOpen = { gear: true, looks: true, biz: true, tanks: true };
+const grp = (id, title, body) => `<details class="grp" data-grp="${id}" ${shopOpen[id] ? "open" : ""}><summary>${title}</summary>${body}</details>`;
 function shopPanel() {
   const t = tank(), T = TANKS[view.ti], ti = view.ti;
-  let h = `<h3>${T.name} gear</h3>`;
+  let h = "", g1 = "", g2 = "", g3 = "", g4 = "";
+  h = "";
   for (const k of GEAR_ORDER) {
     // warm tanks get heaters, the cold deep tank gets chillers; the other would do nothing
     if ((k === "heater" && T.type === "deep") || (k === "chiller" && T.type !== "deep")) continue;
     const g = GEAR[k], lvl = t.gear[k], cost = S.gearCost(t, ti, k);
     h += `<div class="row"><div class="txt"><b>${g.name}</b>${pips(lvl, g.cost.length)}<small>${lvl ? "Now: " + g.desc(g.effect[lvl - 1]) : "Not installed"}${cost != null ? ` · next: ${g.desc(g.effect[lvl])}` : " · maxed"}</small></div><button class="btn" data-act="gear" data-k="${k}" ${cost != null && s.coins >= cost ? "" : "disabled"}>${cost == null ? "Max" : fmt(cost)}</button></div>`;
   }
+  g1 = h; h = "";
   const slotsP = S.plantSlots(ti), slotsD = S.decorSlots(ti);
   h += `<h3>Plants (${S.plantCount(t)}/${slotsP})</h3>`;
   for (const it of PLANTS.filter((p) => p.types.includes(T.type))) {
@@ -398,18 +404,19 @@ function shopPanel() {
     h += `<div class="row"><div class="txt"><b>${it.name}</b> ${n ? "×" + n : ""}<small>Looks +${it.beauty}</small></div><button class="btn" data-act="decor" data-id="${it.id}" ${s.coins >= cost && S.decorCount(t) < slotsD && n < 3 ? "" : "disabled"}>${n >= 3 ? "Max 3" : fmt(cost)}</button></div>`;
   }
   h += `<div class="note">Looks multiply what visitors pay for this tank: now ×${S.beautyMult(t, ti).toFixed(2)}.</div>`;
-  h += `<h3>The whole aquarium</h3>`;
+  g2 = h; h = "";
   for (const [k, b] of Object.entries(BIZ)) {
     const lvl = s.biz[k], cost = S.bizCost(s, k);
     h += `<div class="row"><div class="txt"><b>${b.name}</b>${pips(lvl, b.max)}<small>${b.desc}</small><small>${cost != null ? "Next: " + b.effect(lvl + 1) : b.effect(lvl) + " · maxed"}</small></div><button class="btn" data-act="biz" data-k="${k}" ${cost != null && s.coins >= cost ? "" : "disabled"}>${cost == null ? "Max" : fmt(cost)}</button></div>`;
   }
-  h += `<h3>Tanks</h3>`;
+  g3 = h; h = "";
   TANKS.forEach((tk, i) => {
     if (i === 0) return;
     const owned = s.tanks[i].owned, can = !owned && s.tanks[i - 1].owned && s.coins >= tk.cost;
     h += `<div class="row ${owned ? "" : !s.tanks[i - 1].owned ? "locked" : ""}"><div class="txt"><b>${tk.name}</b><small>${TYPE_NAMES[tk.type]} · room for ${tk.cap} · ${tk.blurb}</small></div><button class="btn" data-act="tank" data-i="${i}" ${can ? "" : "disabled"}>${owned ? "Owned" : fmt(tk.cost)}</button></div>`;
   });
-  return h;
+  g4 = h;
+  return grp("gear", `${T.name} gear`, g1) + grp("looks", "Plants and decor", g2) + grp("biz", "The whole aquarium", g3) + grp("tanks", "Tanks", g4);
 }
 
 /** What to do next for one species: the colour to breed, and where. */
@@ -420,14 +427,14 @@ function dexAdvice(sp) {
   const holders = [];
   s.tanks.forEach((t, ti) => {
     if (!t.owned) return;
-    const adults = t.fish.filter((f) => f.sp === sp.id && S.isAdult(f));
-    if (adults.length) holders.push({ ti, adults });
+    const all = t.fish.filter((f) => f.sp === sp.id), adults = all.filter((f) => S.isAdult(f));
+    if (all.length) holders.push({ ti, adults });
   });
   const name = (ti) => TANKS[ti].name;
   const good = holders.find((h) => h.adults.length >= 2 && h.adults.some((f) => f.v >= top));
   let where;
   if (good) where = `Breeding now in ${name(good.ti)}${s.locked[sp.id + ":" + top] ? "" : `. Tip: Keep a ${from} so it is never sold`}.`;
-  else if (holders.length) where = `${name(holders[0].ti)} has no ${from} pair yet: keep a ${from} and let it breed.`;
+  else if (holders.length) where = `${name(holders[0].ti)} has no grown ${from} pair yet: keep a ${from}, feed them, and let them grow up and breed.`;
   else {
     const fit = s.tanks.map((t, ti) => ({ t, ti })).filter(({ t, ti }) => t.owned && TANKS[ti].type === sp.type && sp.tank <= ti)
       .map(({ ti }) => ({ ti, room: S.capacity(s, ti) - S.fishUnits(s.tanks[ti]) })).filter((x) => x.room >= sp.size * 2).sort((x, y) => y.room - x.room)[0];
@@ -450,6 +457,11 @@ function dexPanel() {
     for (const sp of SPECIES.filter((x) => x.type === type)) {
       const found = VARIANTS.filter((_, v) => s.dex[sp.id + ":" + v]).length;
       const seen = found > 0, ad = advice[sp.id];
+      if (!seen) {
+        const owned = s.tanks[sp.tank].owned;
+        h += `<div class="dexname unseen"><div class="sil"><img alt="" src="${art.fishIcon(sp.id, 0)}"></div><div><b>???</b><small>${owned ? `Not in your tanks yet: look in the Fish tab (${TANKS[sp.tank].name} or later)` : `Lives in ${/^The /.test(TANKS[sp.tank].name) ? "" : "the "}${TANKS[sp.tank].name} or later (${fmt(TANKS[sp.tank].cost)} coins to unlock)`}</small></div></div>`;
+        continue;
+      }
       h += `<div class="dexname"><b>${seen ? sp.name : "???"}</b><span>${found === 6 ? "✓ complete" : found + "/6"}</span></div>${ad ? `<div class="note" style="margin:0 0 3px;font-size:12px">${ad.text}</div>` : ""}<div class="dexgrid">` + VARIANTS.map((vr, v) => s.dex[sp.id + ":" + v] ? `<div class="cell got" title="${vr.name}"><img alt="${vr.name} ${sp.name}" src="${art.fishIcon(sp.id, v)}"></div>` : `<div class="cell${ad && ad.nv === v ? " next" : ""}" title="${seen ? vr.name : "Not found yet"}">${seen ? vr.name : "?"}</div>`).join("") + `</div>`;
     }
   }
@@ -463,7 +475,7 @@ function goalsPanel() {
     const got = s.ach.includes(a.id);
     h += `<div class="row goal ${got ? "done" : ""}"><div class="ck">${got ? "✓" : "·"}</div><div class="txt"><b>${a.name}</b><small>${a.how}</small></div><div class="txt" style="flex:none;color:var(--acc)">+${fmt(a.reward)}</div></div>`;
   }
-  h += `<h3>Your aquarium</h3><div class="note">Played ${dur(s.t)} · fish hatched ${fmt(s.stats.born)} · sold ${fmt(s.stats.sold)} · coins earned ${fmt(s.stats.earned)}</div>`;
+  h += `<h3>How to play</h3><div class="note">${HOWTO}</div><h3>Your aquarium</h3><div class="note">Played ${dur(s.t)} · fish hatched ${fmt(s.stats.born)} · sold ${fmt(s.stats.sold)} · coins earned ${fmt(s.stats.earned)}</div>`;
   return h;
 }
 
@@ -476,6 +488,7 @@ function renderPanel() {
   document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === view.tab)));
 }
 $("tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (!b) return; view.tab = b.dataset.tab; $("content").scrollTop = 0; audio.unlock(); audio.sfx.click(); renderPanel(); });
+$("content").addEventListener("toggle", (e) => { const d = e.target; if (d.dataset && d.dataset.grp) shopOpen[d.dataset.grp] = d.open; }, true);
 $("content").addEventListener("click", (e) => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
   audio.unlock();

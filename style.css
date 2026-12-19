@@ -115,3 +115,16 @@ h3:first-child { margin-top: 2px; }
   .icon { width: 34px; height: 34px; }
   #chips, #tanktabs { padding-top: 3px; }
 }
+
+.grp { margin: 8px 0; border-top: 1px solid rgba(255,255,255,.08); }
+.grp > summary { cursor: pointer; list-style: none; padding: 10px 2px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); font-weight: 700; display: flex; justify-content: space-between; min-height: 44px; align-items: center; }
+.grp > summary::-webkit-details-marker { display: none; }
+.grp > summary::after { content: "▾"; transition: transform .15s; }
+.grp:not([open]) > summary::after { transform: rotate(-90deg); }
+.grp h3:first-of-type { margin-top: 2px; }
+.how { margin: 6px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.45; }
+.how li { margin-bottom: 4px; }
+.dexname.unseen { justify-content: flex-start; gap: 10px; align-items: center; margin: 8px 0; padding: 6px; background: rgba(255,255,255,.05); border-radius: 10px; }
+.dexname.unseen small { display: block; color: var(--dim); font-size: 12px; margin-top: 2px; }
+.sil { width: 54px; flex: none; aspect-ratio: 1.5; display: grid; place-items: center; background: rgba(255,255,255,.06); border-radius: 8px; }
+.sil img { width: 88%; filter: brightness(0) opacity(.55); }
