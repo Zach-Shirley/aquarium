@@ -319,6 +319,7 @@ function coach() {
   if (s.stats.fed < 1) return "Tap the water to feed your guppies.";
   if (t.dirt > 40) return "The water is getting cloudy: tap Clean.";
   if (s.coins >= TANKS[1].cost) return `You can afford the Family Tank (${fmt(TANKS[1].cost)} coins): tap its tab above to buy it.`;
+  if (s.stats.sold >= 1 && S.fishUnits(t) >= S.capacity(s, 0) - 0.5) return `Tank full, so no new fry. Sell spares in the Fish tab: you have ${fmt(s.coins)} of the ${fmt(TANKS[1].cost)} coins for the Family Tank.`;
   if (s.stats.sold < 1 && S.fishUnits(t) < 5) return "Young fish grow up in about 40 seconds. Adults breed on their own.";
   if (s.stats.sold < 1) return `Full tank: open Fish and sell a spare guppy. Goal: ${fmt(TANKS[1].cost)} coins for the Family Tank.`;
   if (S.plantCount(t) < 1 && s.tanks.every((x, i) => i === 0 || !x.owned)) return "Buy a plant in Shop. Pretty tanks earn more from visitors.";
@@ -416,7 +417,7 @@ function shopPanel() {
     h += `<div class="row ${owned ? "" : !s.tanks[i - 1].owned ? "locked" : ""}"><div class="txt"><b>${tk.name}</b><small>${TYPE_NAMES[tk.type]} · room for ${tk.cap} · ${tk.blurb}</small></div><button class="btn" data-act="tank" data-i="${i}" ${can ? "" : "disabled"}>${owned ? "Owned" : fmt(tk.cost)}</button></div>`;
   });
   g4 = h;
-  return grp("gear", `${T.name} gear`, g1) + grp("looks", "Plants and decor", g2) + grp("biz", "The whole aquarium", g3) + grp("tanks", "Tanks", g4);
+  return (!s.tanks[1].owned ? grp("looks", "Plants and decor (make visitors pay more)", g2) + grp("gear", `${T.name} gear (keeps fish healthy, does not add coins)`, g1) : grp("gear", `${T.name} gear`, g1) + grp("looks", "Plants and decor", g2)) + grp("biz", "The whole aquarium", g3) + grp("tanks", "Tanks", g4);
 }
 
 /** What to do next for one species: the colour to breed, and where. */
