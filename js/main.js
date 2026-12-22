@@ -319,20 +319,35 @@ function updateStatic() {
   const c = coach();
   $("coach").hidden = !c; if (c) $("coach").textContent = "➜ " + c;
 }
+// The hint stays on one suggestion until it is done or has clearly stopped applying (wide margins, so a tank that
+// hovers around full cannot flip it back and forth). Urgent steps (feed, dirty water, an affordable tank) may cut in.
+let coachId = null;
+function coachSteps() {
+  const t = s.tanks[0], cap = S.capacity(s, 0), units = S.fishUnits(t), fam = TANKS[1].cost;
+  const plantsOnly = s.tanks.every((x, i) => i === 0 || !x.owned);
+  return [
+    { id: "feed", urgent: 1, on: () => s.stats.fed < 1, keep: () => s.stats.fed < 1, text: "Press Feed (or tap the water) to feed your guppies." },
+    { id: "clean", urgent: 1, on: () => t.dirt > 40, keep: () => t.dirt > 25, text: "The water is getting cloudy: tap Clean." },
+    { id: "buytank", urgent: 1, on: () => s.coins >= fam, keep: () => s.coins >= fam, text: `You can afford the Family Tank (${fmt(fam)} coins): tap its tab above to buy it.` },
+    { id: "firstsell", on: () => s.stats.sold < 1 && units >= cap - 0.5, keep: () => s.stats.sold < 1 && units > cap - 2.5, text: `Full tank: open Fish and sell a spare guppy. Goal: ${fmt(fam)} coins for the Family Tank.` },
+    { id: "grow", on: () => s.stats.sold < 1 && units < 5, keep: () => s.stats.sold < 1 && units < cap - 0.5, text: "Young fish grow up in about 40 seconds. Adults breed on their own." },
+    { id: "sellspares", on: () => s.stats.sold >= 1 && units >= cap - 0.5, keep: () => units > cap - 2.5, text: () => `Tank full, so no new fry. Sell spares in the Fish tab: you have ${fmt(s.coins)} of the ${fmt(fam)} coins for the Family Tank.` },
+    { id: "plant", on: () => S.plantCount(t) < 1 && plantsOnly, keep: () => S.plantCount(t) < 1 && plantsOnly, text: "Buy a plant in Shop. Pretty tanks earn more from visitors." },
+    { id: "filter", on: () => t.gear.filter < 1 && plantsOnly, keep: () => t.gear.filter < 1 && plantsOnly, text: "Buy a filter in Shop so the water stays clean." },
+    { id: "save", on: () => true, keep: () => true, text: () => `Save up ${fmt(fam)} coins for the Family Tank (tap its tab above).` },
+  ];
+}
 function coach() {
-  const t = s.tanks[0];
-  if (view.ti !== 0 || s.tanks[1].owned) return null;
-  if (s.stats.fed < 1) return "Press Feed (or tap the water) to feed your guppies.";
-  if (t.dirt > 40) return "The water is getting cloudy: tap Clean.";
-  if (s.coins >= TANKS[1].cost) return `You can afford the Family Tank (${fmt(TANKS[1].cost)} coins): tap its tab above to buy it.`;
-  if (s.stats.sold >= 1 && S.fishUnits(t) >= S.capacity(s, 0) - 0.5) return `Tank full, so no new fry. Sell spares in the Fish tab: you have ${fmt(s.coins)} of the ${fmt(TANKS[1].cost)} coins for the Family Tank.`;
-  if (s.stats.sold < 1 && S.fishUnits(t) < 5) return "Young fish grow up in about 40 seconds. Adults breed on their own.";
-  if (s.stats.sold < 1) return `Full tank: open Fish and sell a spare guppy. Goal: ${fmt(TANKS[1].cost)} coins for the Family Tank.`;
-  if (S.plantCount(t) < 1 && s.tanks.every((x, i) => i === 0 || !x.owned)) return "Buy a plant in Shop. Pretty tanks earn more from visitors.";
-  if (t.gear.filter < 1 && s.tanks.every((x, i) => i === 0 || !x.owned)) return "Buy a filter in Shop so the water stays clean.";
-  const next = s.tanks.findIndex((x) => !x.owned);
-  if (next === 1) return `Save up ${fmt(TANKS[1].cost)} coins for the Family Tank (tap its tab above).`;
-  return null;
+  if (view.ti !== 0 || s.tanks[1].owned) { coachId = null; return null; }
+  const steps = coachSteps();
+  const cur = steps.find((x) => x.id === coachId);
+  const urgent = steps.find((x) => x.urgent && x.on());
+  let pick;
+  if (urgent && (!cur || !cur.urgent || steps.indexOf(urgent) < steps.indexOf(cur))) pick = urgent;
+  else if (cur && cur.keep() && !(cur.id === "save" )) pick = cur;
+  else pick = steps.find((x) => x.on());
+  coachId = pick.id;
+  return typeof pick.text === "function" ? pick.text() : pick.text;
 }
 $("tanktabs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-ti]"); if (!b) return;
