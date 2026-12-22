@@ -288,6 +288,7 @@ function updateStatic() {
     + chip(`🍤 ${Math.round(t.food)}%`, t.food, t.food < 12 ? "bad" : t.food < 30 ? "warn" : "")
     + chip(`🐟 ${Math.ceil(units)}/${cap}`, (units / cap) * 100, units >= cap ? "warn" : "");
   $("feed").disabled = t.food >= 98;
+  $("feed").classList.toggle("pulse", s.stats.fed < 1 && view.ti === 0);
   $("clean").disabled = t.cleanCd > 0 || t.dirt < 3;
   $("clean").textContent = t.cleanCd > 0 ? `🧽 ${Math.ceil(t.cleanCd)}s` : "🧽 Clean";
   const want = t.setTemp ?? (S.gearValue(t, "heater") || S.gearValue(t, "chiller") || T.type === "deep" ? TYPE_TEMP[T.type] : ROOM_TEMP);
@@ -300,7 +301,12 @@ function updateStatic() {
     ? `Wants ${Math.round(want)}° but ${want > ROOM_TEMP ? "this tank has no heater strong enough" : "no chiller strong enough"}: it holds ${S.targetTemp(t, T.type).toFixed(0)}°.`
     : `Warming or cooling to ${Math.round(want)}°…`;
   const list = issues(), box = $("issue");
-  if (list.length) { box.hidden = false; box.className = list[0][0] === "warn" ? "warn" : ""; box.textContent = list[0][1]; } else box.hidden = true;
+  if (list.length) {
+    box.hidden = false; box.className = list[0][0] === "warn" ? "warn" : "";
+    const need = /A heater would help/.test(list[0][1]) ? "heater" : /Buy a chiller/.test(list[0][1]) ? "chiller" : "";
+    const html = need ? list[0][1].replace(/(A heater would help\.|Buy a chiller in Shop\.)/, "") + ` <button type="button" class="lnk" data-act="goshop" data-k="${need}">Open the Shop (${need})</button>` : null;
+    if (need) { if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; } } else { box.dataset.h = ""; box.textContent = list[0][1]; }
+  } else box.hidden = true;
   // tank tabs
   const next = s.tanks.findIndex((x) => !x.owned);
   const tabs = TANKS.map((tk, i) => {
@@ -316,7 +322,7 @@ function updateStatic() {
 function coach() {
   const t = s.tanks[0];
   if (view.ti !== 0 || s.tanks[1].owned) return null;
-  if (s.stats.fed < 1) return "Tap the water to feed your guppies.";
+  if (s.stats.fed < 1) return "Press Feed (or tap the water) to feed your guppies.";
   if (t.dirt > 40) return "The water is getting cloudy: tap Clean.";
   if (s.coins >= TANKS[1].cost) return `You can afford the Family Tank (${fmt(TANKS[1].cost)} coins): tap its tab above to buy it.`;
   if (s.stats.sold >= 1 && S.fishUnits(t) >= S.capacity(s, 0) - 0.5) return `Tank full, so no new fry. Sell spares in the Fish tab: you have ${fmt(s.coins)} of the ${fmt(TANKS[1].cost)} coins for the Family Tank.`;
@@ -375,7 +381,7 @@ function fishPanel() {
     const locked = sp.tank > ti;
     const can = S.canBuyFish(s, ti, sp.id);
     const badTemp = !locked && (target < sp.temp[0] - 0.5 || target > sp.temp[1] + 0.5);
-    h += `<div class="row ${locked ? "locked" : ""}"><img alt="" src="${art.fishIcon(sp.id, 0)}"><div class="txt"><b>${sp.name}</b><small>${locked ? `Needs the ${TANKS[sp.tank].name}` : `Sells ${fmt(sp.value)} · ${sp.temp[0]}–${sp.temp[1]}°C · size ${sp.size}`}</small>${badTemp ? `<small class="warn">Not happy at ${target.toFixed(0)}°C: ${target < sp.temp[0] ? (S.gearValue(t, "heater") ? "raise the temperature (or a stronger heater)" : "buy a heater in Shop") : (S.gearValue(t, "chiller") ? "lower the temperature (or a stronger chiller)" : "buy a chiller in Shop")}</small>` : ""}${!locked && !can && units + sp.size > cap ? `<small class="warn">No room</small>` : ""}</div><button class="btn" data-act="buyfish" data-sp="${sp.id}" ${!locked && can && !badTemp && s.coins >= sp.price ? "" : "disabled"}>${fmt(sp.price)}</button></div>`;
+    h += `<div class="row ${locked ? "locked" : ""}"><img alt="" src="${art.fishIcon(sp.id, 0)}"><div class="txt"><b>${sp.name}</b><small>${locked ? `Needs the ${TANKS[sp.tank].name}` : `Sells ${fmt(sp.value)} · ${sp.temp[0]}–${sp.temp[1]}°C · size ${sp.size}`}</small>${badTemp ? `<small class="warn">Not happy at ${target.toFixed(0)}°C: ${target < sp.temp[0] ? (S.gearValue(t, "heater") ? "raise the temperature (or a stronger heater)" : `<button type="button" class="lnk" data-act="goshop" data-k="heater">buy a heater in the Shop</button>`) : (S.gearValue(t, "chiller") ? "lower the temperature (or a stronger chiller)" : `<button type="button" class="lnk" data-act="goshop" data-k="chiller">buy a chiller in the Shop</button>`)}</small>` : ""}${!locked && !can && units + sp.size > cap ? `<small class="warn">No room</small>` : ""}</div><button class="btn" data-act="buyfish" data-sp="${sp.id}" ${!locked && can && !badTemp && s.coins >= sp.price ? "" : "disabled"}>${fmt(sp.price)}</button></div>`;
   }
   return h;
 }
@@ -390,7 +396,7 @@ function shopPanel() {
     // warm tanks get heaters, the cold deep tank gets chillers; the other would do nothing
     if ((k === "heater" && T.type === "deep") || (k === "chiller" && T.type !== "deep")) continue;
     const g = GEAR[k], lvl = t.gear[k], cost = S.gearCost(t, ti, k);
-    h += `<div class="row"><div class="txt"><b>${g.name}</b>${pips(lvl, g.cost.length)}<small>${lvl ? "Now: " + g.desc(g.effect[lvl - 1]) : "Not installed"}${cost != null ? ` · next: ${g.desc(g.effect[lvl])}` : " · maxed"}</small></div><button class="btn" data-act="gear" data-k="${k}" ${cost != null && s.coins >= cost ? "" : "disabled"}>${cost == null ? "Max" : fmt(cost)}</button></div>`;
+    h += `<div class="row" id="gear-${k}"><div class="txt"><b>${g.name}</b>${pips(lvl, g.cost.length)}<small>${lvl ? "Now: " + g.desc(g.effect[lvl - 1]) : "Not installed"}${cost != null ? ` · next: ${g.desc(g.effect[lvl])}` : " · maxed"}</small></div><button class="btn" data-act="gear" data-k="${k}" ${cost != null && s.coins >= cost ? "" : "disabled"}>${cost == null ? "Max" : fmt(cost)}</button></div>`;
   }
   g1 = h; h = "";
   const slotsP = S.plantSlots(ti), slotsD = S.decorSlots(ti);
@@ -490,6 +496,12 @@ function renderPanel() {
 }
 $("tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (!b) return; view.tab = b.dataset.tab; $("content").scrollTop = 0; audio.unlock(); audio.sfx.click(); renderPanel(); });
 $("content").addEventListener("toggle", (e) => { const d = e.target; if (d.dataset && d.dataset.grp) shopOpen[d.dataset.grp] = d.open; }, true);
+function goShop(k) {
+  view.tab = "shop"; shopOpen.gear = true; $("content").scrollTop = 0; renderPanel();
+  const row = document.getElementById("gear-" + k);
+  if (row) { row.scrollIntoView({ block: "center", behavior: "smooth" }); row.classList.add("flash"); setTimeout(() => row.classList.remove("flash"), 2200); }
+}
+$("issue").addEventListener("click", (e) => { const b = e.target.closest('[data-act="goshop"]'); if (b) { audio.unlock(); audio.sfx.click(); goShop(b.dataset.k); } });
 $("content").addEventListener("click", (e) => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
   audio.unlock();
@@ -512,6 +524,7 @@ $("content").addEventListener("click", (e) => {
     case "decor": S.buyDecor(s, ti, d.id); break;
     case "biz": S.buyBiz(s, d.k); break;
     case "tank": S.unlockTank(s, Number(d.i)); break;
+    case "goshop": goShop(d.k); break;
   }
   handleEvents(); updateStatic(); renderPanel();
 });
@@ -551,7 +564,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 resize(); syncMute();
-if (fresh) setTimeout(() => toast("Tap the water to feed your guppies", "gold"), 600);
+if (fresh) setTimeout(() => toast("Press Feed to feed your guppies", "gold"), 150);
 updateStatic(); renderPanel();
 requestAnimationFrame(frame);
 
