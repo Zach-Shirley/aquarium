@@ -71,6 +71,17 @@ export function play({ seed = 1, hours = 8, every = 3, log = false, careless = f
     if (trace) for (const e of s.events) trace(s, e);
     s.events.length = 0;
     if (++tick % every) continue;
+    // the nest: try a hybrid not found yet, else pair the two dearest of a kind for a new colour. NONEST=1 leaves it alone.
+    // It looks once every NESTEVERY seconds (120, like a person) at the newest tank; NESTEVERY=0 keeps every nest busy all the time.
+    const nestEvery = Number(process.env.NESTEVERY ?? 120);
+    if (!process.env.NONEST && (!nestEvery || tick % nestEvery < every)) s.tanks.forEach((t, ti) => {
+      if (!t.owned || t.nest || (nestEvery && s.tanks[ti + 1]?.owned)) return;
+      const kinds = {};
+      for (const f of t.fish) if (S.isAdult(f) && !SPECIES_BY_ID[f.sp].hybrid) (kinds[f.sp + ":" + f.v] ||= { sp: f.sp, v: f.v, n: 0 }).n++;
+      const list = Object.values(kinds).sort((a, b) => SPECIES_BY_ID[b.sp].value * VARIANTS[b.v].mult - SPECIES_BY_ID[a.sp].value * VARIANTS[a.v].mult);
+      for (const a of list) for (const b of list) if (a.sp !== b.sp && !s.hyb[a.sp + "*" + b.sp] && S.layEggs(s, ti, a, b)) return;
+      for (const a of list) if (a.n > 1 && S.layEggs(s, ti, a, a)) return;
+    });
     s.tanks.forEach((t, ti) => {
       if (!t.owned) return;
       const T = TANKS[ti];
@@ -162,6 +173,6 @@ if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, "/")}` || proc
   const runs = Number(process.env.RUNS || 3), hours = Number(process.env.HOURS || 8);
   for (let i = 0; i < runs; i++) {
     const r = play({ seed: Number(process.env.SEED0 || 1) + i, hours, log: process.env.LOG === "1", hunt: process.env.HUNT === "1", careless: process.env.CARELESS === "1" });
-    console.log(`seed ${Number(process.env.SEED0 || 1) + i}`, JSON.stringify(r.marks), `prism ${r.prism} dex ${r.dex}/${SPECIES.length * 6} ach ${r.ach} deaths ${r.deaths} earned ${r.earned.toExponential(2)}`);
+    console.log(`seed ${Number(process.env.SEED0 || 1) + i}`, JSON.stringify(r.marks), `hybrids ${Object.keys(r.s.hyb).length} prism ${r.prism} dex ${r.dex}/${SPECIES.length * 6} ach ${r.ach} deaths ${r.deaths} earned ${r.earned.toExponential(2)}`);
   }
 }

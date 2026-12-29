@@ -209,3 +209,62 @@ test("a tour group pays double for a while, then leaves, and never counts while 
   run(s, 45); assert.equal(s.rush, 0);
   s.rush = 30; S.offline(s, 600); assert.equal(s.rush, 0);
 });
+
+const adult = (s, ti, sp, v = 0) => s.tanks[ti].fish.push({ id: s.nextId++, sp, v, age: 9999, health: 1 });
+
+test("every hybrid has its own name and can be drawn and kept from its parents' numbers", () => {
+  const hy = Object.values(SPECIES_BY_ID).filter((x) => x.hybrid);
+  assert.equal(new Set(hy.map((x) => x.name)).size, hy.length);
+  for (const h of hy) {
+    const [a, b] = h.hybrid.map((x) => SPECIES_BY_ID[x]);
+    assert.equal(a.type, b.type);
+    assert.ok(h.temp[0] <= h.temp[1] && h.size > 0 && h.mature > 0 && h.shape.len === a.shape.len && h.hue === b.hue, h.id);
+  }
+});
+
+test("two different kinds in the nest hatch two hybrids, found once, and hybrids do not breed", () => {
+  const s = fresh(4), t = s.tanks[0]; t.fish = [];
+  adult(s, 0, "guppy"); adult(s, 0, "cory");
+  const a = { sp: "guppy", v: 0 }, b = { sp: "cory", v: 0 };
+  assert.equal(S.nestBlock(s, 0, a, b), "");
+  assert.ok(Math.abs(S.nestOdds(s, 0, a, b).reduce((x, o) => x + o.p, 0) - 1) < 1e-9);
+  assert.ok(S.layEggs(s, 0, a, b));
+  assert.equal(S.layEggs(s, 0, a, b), false, "one nest at a time");
+  const dex = Object.keys(s.dex).length;
+  for (let i = 0; i < 60 && t.nest; i++) S.step(s, 1);
+  const kids = t.fish.filter((f) => SPECIES_BY_ID[f.sp].hybrid);
+  assert.equal(kids.length, 2);
+  assert.ok(Object.keys(s.hyb).length >= 1);
+  assert.equal(Object.keys(s.dex).length, dex, "hybrids do not count in the fishdex");
+  t.fish = []; adult(s, 0, "guppy*cory"); adult(s, 0, "guppy*cory");
+  t.gear.feeder = 3; t.gear.filter = 5;
+  run(s, 600);
+  assert.equal(t.fish.length, 2);
+});
+
+test("a pair of one kind hunts for the next colour, and a pair needs two grown fish and room", () => {
+  const s = fresh(6), t = s.tanks[0]; t.fish = [];
+  const g = { sp: "guppy", v: 1 };
+  adult(s, 0, "guppy", 1);
+  assert.equal(S.nestBlock(s, 0, g, g), "parents");
+  adult(s, 0, "guppy", 1);
+  assert.equal(S.nestBlock(s, 0, g, g), "");
+  const up = S.nestOdds(s, 0, g, g).find((o) => o.v === 2);
+  assert.ok(up.p > S.mutationChance(s, t) * 2, "better odds than leaving them to it");
+  adult(s, 0, "guppy"); adult(s, 0, "guppy"); adult(s, 0, "guppy");
+  assert.equal(S.nestBlock(s, 0, g, g), "room");
+});
+
+test("eggs and hybrids survive saving, and an old save gets an empty nest", () => {
+  const s = fresh(7), t = s.tanks[0]; t.fish = [];
+  adult(s, 0, "guppy"); adult(s, 0, "cory"); adult(s, 0, "guppy*tetra", 2);
+  S.layEggs(s, 0, { sp: "guppy", v: 0 }, { sp: "cory", v: 0 });
+  const r = S.deserialize(S.serialize(s));
+  assert.equal(r.tanks[0].fish.length, 3);
+  assert.ok(r.tanks[0].nest.left > 0);
+  const old = JSON.parse(S.serialize(s)); delete old.hyb; old.tanks.forEach((x) => delete x.nest);
+  const o = S.deserialize(JSON.stringify(old));
+  run(o, 5);
+  assert.deepEqual(o.hyb, {});
+  assert.ok(!o.tanks[0].nest);
+});

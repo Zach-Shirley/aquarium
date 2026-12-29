@@ -1,5 +1,5 @@
 import * as S from "./sim.js";
-import { TANKS, TYPE_NAMES, SPECIES, SPECIES_BY_ID, VARIANTS, GEAR, GEAR_ORDER, PLANTS, DECOR, BIZ, ACHIEVEMENTS, ROOM_TEMP, TYPE_TEMP } from "./data.js";
+import { NEST, HYBRID_TOTAL, TANKS, TYPE_NAMES, SPECIES, SPECIES_BY_ID, VARIANTS, GEAR, GEAR_ORDER, PLANTS, DECOR, BIZ, ACHIEVEMENTS, ROOM_TEMP, TYPE_TEMP } from "./data.js";
 import * as art from "./art.js";
 import * as audio from "./audio.js";
 
@@ -17,6 +17,7 @@ export function fmt(n) {
   return (n < 10 ? n.toFixed(2) : n < 100 ? n.toFixed(1) : n.toFixed(0)) + SUF[i];
 }
 const dur = (sec) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return h ? `${h} h ${m} min` : `${Math.max(1, m)} min`; };
+const fishName = (sp, v) => (v || !SPECIES_BY_ID[sp].hybrid ? VARIANTS[v].name + " " : "") + SPECIES_BY_ID[sp].name;
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 // ---------- game state ----------
@@ -155,6 +156,7 @@ function renderTank(t) {
     const y = H - 40 + (i % 3) * 5, sc = (0.9 + ((i * 7) % 4) * 0.1) * Math.min(1, H / 460);
     if (o.kind === "d") art.drawDecor(ctx, o.it.id, x, y, sc, t, i); else art.drawPlant(ctx, o.it.id, x, y, sc, t, i);
   });
+  if (T.nest) art.drawNest(ctx, W * 0.5, H - 44, [art.fishColors(T.nest.a.sp, T.nest.a.v, t), art.fishColors(T.nest.b.sp, T.nest.b.v, t)], 1 - T.nest.left / T.nest.total, t);
   // fish: smaller ones behind
   const order = [...T.fish].sort((a, b) => (SPECIES_BY_ID[a.sp].size) - (SPECIES_BY_ID[b.sp].size));
   for (const f of order) {
@@ -219,7 +221,7 @@ function showCard() {
   const sp = SPECIES_BY_ID[f.sp];
   const status = f.health < 0.5 ? "unwell" : S.isAdult(f) ? "adult" : `growing ${Math.floor(S.growth(f) * 100)}%`;
   el.hidden = false;
-  el.innerHTML = `<img alt="" src="${art.fishIcon(f.sp, f.v)}"><div class="info"><b>${VARIANTS[f.v].name} ${sp.name}</b><br>${status} · worth ${fmt(Math.round(S.sellValue(f)))}</div><button class="btn sell" data-act="sellsel" type="button">Sell</button><button class="btn alt" data-act="closesel" type="button">✕</button>`;
+  el.innerHTML = `<img alt="" src="${art.fishIcon(f.sp, f.v)}"><div class="info"><b>${fishName(f.sp, f.v)}</b><br>${status} · worth ${fmt(Math.round(S.sellValue(f)))}</div><button class="btn sell" data-act="sellsel" type="button">Sell</button><button class="btn alt" data-act="closesel" type="button">✕</button>`;
 }
 $("fishcard").addEventListener("click", (e) => {
   const b = e.target.closest("[data-act]"); if (!b) return;
@@ -229,6 +231,15 @@ $("fishcard").addEventListener("click", (e) => {
 });
 
 // ---------- toasts and events ----------
+let revealT = 0;
+/** A new hybrid gets its own card over the tank. */
+function reveal(e) {
+  const sp = SPECIES_BY_ID[e.sp], [a, b] = sp.hybrid.map((x) => SPECIES_BY_ID[x].name), el = $("reveal");
+  el.innerHTML = `<small>New hybrid!</small><img alt="" src="${art.fishIcon(e.sp, e.v)}"><b>${sp.name}</b><span>${a} shape, ${b} colours</span><em>+${fmt(e.gain)} from the crowd</em>`;
+  el.hidden = true; void el.offsetWidth; el.hidden = false;
+  clearTimeout(revealT); revealT = setTimeout(() => { el.hidden = true; }, 5000);
+  audio.sfx.dex();
+}
 function toast(text, kind = "") {
   for (const old of $("toasts").children) if (old.textContent === text) return;
   const el = document.createElement("div");
@@ -248,6 +259,12 @@ function handleEvents() {
   for (const e of s.events) {
     if (e.type === "born") { if (e.ti === view.ti) { const q = ents.get(e.id); sparks.push({ x: rnd(80, W - 80), y: rnd(80, H - 120), life: 0 }); } if (Math.random() < 0.4) audio.sfx.born(); }
     else if (e.type === "dex") { toast(`New in the fishdex: ${VARIANTS[e.v].name} ${SPECIES_BY_ID[e.sp].name}`, "gold"); audio.sfx.dex(); dirty = true; }
+    else if (e.type === "hybrid") { reveal(e); dirty = true; }
+    else if (e.type === "eggs") audio.sfx.buy();
+    else if (e.type === "hatched") {
+      if (e.ti === view.ti) { for (const f of tank().fish.slice(-NEST.eggs)) { const q = entFor(f, false); q.x = W * 0.5 + rnd(-14, 14); q.y = H - 62; q.vy = -40; q.next = 0; } for (let k = 0; k < 6; k++) pops.push({ text: "♥", x: W * 0.5 + rnd(-40, 40), y: H - 60 + rnd(-20, 10), life: rnd(0, 0.4), color: "#ff8fb1" }); }
+      audio.sfx.born(); dirty = true;
+    }
     else if (e.type === "rush") { toast("🚌 A tour group arrived: visitors pay ×2 for 40 seconds!", "gold"); audio.sfx.ach(); }
     else if (e.type === "ach") { const a = ACHIEVEMENTS.find((x) => x.id === e.id); toast(`🏆 ${a.name}: +${fmt(a.reward)} coins`, "gold"); audio.sfx.ach(); dirty = true; }
     else if (e.type === "died") { toast(`${e.ti === view.ti ? "" : TANKS[e.ti].name + ": "}a ${e.name} died. Check food, water and temperature.`, "bad"); audio.sfx.bad(); }
@@ -330,6 +347,7 @@ function coachSteps() {
     { id: "clean", urgent: 1, on: () => t.dirt > 40, keep: () => t.dirt > 25, text: "The water is getting cloudy: tap Clean." },
     { id: "buytank", urgent: 1, on: () => s.coins >= fam, keep: () => s.coins >= fam, text: `You can afford the Family Tank (${fmt(fam)} coins): tap its tab above to buy it.` },
     { id: "firstsell", on: () => s.stats.sold < 1 && units >= cap - 0.5, keep: () => s.stats.sold < 1 && units > cap - 2.5, text: `Full tank: open Fish and sell a spare guppy. Goal: ${fmt(fam)} coins for the Family Tank.` },
+    { id: "nest", urgent: 1, on: () => !s.stats.nests && t.fish.filter(S.isAdult).length >= 2 && units <= cap - 2, keep: () => !s.stats.nests && units <= cap - 2, text: "Open Nest and pick two parents. Two different kinds hatch a hybrid!" },
     { id: "grow", on: () => s.stats.sold < 1 && units < 5, keep: () => s.stats.sold < 1 && units < cap - 0.5, text: "Young fish grow up in about 40 seconds. Adults breed on their own." },
     { id: "sellspares", on: () => s.stats.sold >= 1 && units >= cap - 0.5, keep: () => units > cap - 2.5, text: () => `Tank full, so no new fry. Sell spares in the Fish tab: you have ${fmt(s.coins)} of the ${fmt(fam)} coins for the Family Tank.` },
     { id: "plant", on: () => S.plantCount(t) < 1 && plantsOnly, keep: () => S.plantCount(t) < 1 && plantsOnly, text: "Buy a plant in Shop. Pretty tanks earn more from visitors." },
@@ -386,7 +404,7 @@ function fishPanel() {
   if (spare) h += `<div class="row"><div class="txt"><b>Sell spares</b><small>Keeps ${keep} adults of each colour${spare ? `, sells ${spare}` : ""}</small></div><button class="btn sell" data-act="sellall">Sell ${spare}</button></div>`;
   for (const g of list) {
     const sp = SPECIES_BY_ID[g.sp];
-    h += `<div class="row"><img alt="" src="${art.fishIcon(g.sp, g.v)}"><div class="txt"><b>${VARIANTS[g.v].name} ${sp.name}</b> ×${g.n}<small>${g.adults} adult · sells ${fmt(Math.round(sp.value * VARIANTS[g.v].mult))} each${s.locked[g.sp + ":" + g.v] ? " · kept safe" : ""}</small></div><div class="btns"><button class="btn alt" data-act="lock" data-sp="${g.sp}" data-v="${g.v}" aria-label="Keep this colour" title="Kept colours are never sold by Sell spares or the auto-seller">${s.locked[g.sp + ":" + g.v] ? "🔒 Kept" : "🔓 Keep"}</button><button class="btn sell" data-act="sell1" data-sp="${g.sp}" data-v="${g.v}">Sell 1</button></div></div>`;
+    h += `<div class="row"><img alt="" src="${art.fishIcon(g.sp, g.v)}"><div class="txt"><b>${fishName(g.sp, g.v)}</b> ×${g.n}<small>${g.adults} adult · sells ${fmt(Math.round(sp.value * VARIANTS[g.v].mult))} each${s.locked[g.sp + ":" + g.v] ? " · kept safe" : ""}</small></div><div class="btns"><button class="btn alt" data-act="lock" data-sp="${g.sp}" data-v="${g.v}" aria-label="Keep this colour" title="Kept colours are never sold by Sell spares or the auto-seller">${s.locked[g.sp + ":" + g.v] ? "🔒 Kept" : "🔓 Keep"}</button><button class="btn sell" data-act="sell1" data-sp="${g.sp}" data-v="${g.v}">Sell 1</button></div></div>`;
   }
   if (s.biz.seller > 0) h += `<div class="row"><div class="txt"><b>Auto-seller</b><small>${s.settings.autoSell ? "On: sells spares when the tank is 90% full" : "Off"}${s.biz.seller >= 2 ? ` · keeps ${s.settings.keep}` : ""}</small></div><div class="btns"><button class="btn alt" data-act="autosell">${s.settings.autoSell ? "Turn off" : "Turn on"}</button>${s.biz.seller >= 2 ? `<button class="btn alt" data-act="keepdn">−</button><button class="btn alt" data-act="keepup">+</button>` : ""}</div></div>`;
   // what you can buy
@@ -398,6 +416,40 @@ function fishPanel() {
     const badTemp = !locked && (target < sp.temp[0] - 0.5 || target > sp.temp[1] + 0.5);
     h += `<div class="row ${locked ? "locked" : ""}"><img alt="" src="${art.fishIcon(sp.id, 0)}"><div class="txt"><b>${sp.name}</b><small>${locked ? `Needs the ${TANKS[sp.tank].name}` : `Sells ${fmt(sp.value)} · ${sp.temp[0]}–${sp.temp[1]}°C · size ${sp.size}`}</small>${badTemp ? `<small class="warn">Not happy at ${target.toFixed(0)}°C: ${target < sp.temp[0] ? (S.gearValue(t, "heater") ? "raise the temperature (or a stronger heater)" : `<button type="button" class="lnk" data-act="goshop" data-k="heater">buy a heater in the Shop</button>`) : (S.gearValue(t, "chiller") ? "lower the temperature (or a stronger chiller)" : `<button type="button" class="lnk" data-act="goshop" data-k="chiller">buy a chiller in the Shop</button>`)}</small>` : ""}${!locked && !can && units + sp.size > cap ? `<small class="warn">No room</small>` : ""}</div><button class="btn" data-act="buyfish" data-sp="${sp.id}" ${!locked && can && !badTemp && s.coins >= sp.price ? "" : "disabled"}>${fmt(sp.price)}</button></div>`;
   }
+  return h;
+}
+
+// ---------- the nest ----------
+const pair = [null, null]; // the parents picked, as { sp, v }
+const sameKind = (x, y) => x && y && x.sp === y.sp && x.v === y.v;
+const fishPic = (q) => `<img alt="" src="${art.fishIcon(q.sp, q.v)}">`;
+const kindName = (q) => (q.v ? VARIANTS[q.v].name + " " : "") + SPECIES_BY_ID[q.sp].name;
+function nestPanel() {
+  const t = tank(), ti = view.ti, n = t.nest;
+  const kinds = {};
+  for (const f of t.fish) if (S.isAdult(f) && !SPECIES_BY_ID[f.sp].hybrid) (kinds[f.sp + ":" + f.v] ||= { sp: f.sp, v: f.v, n: 0 }).n++;
+  const list = Object.values(kinds).sort((a, b) => SPECIES_BY_ID[a.sp].value - SPECIES_BY_ID[b.sp].value || a.v - b.v);
+  for (const i of [0, 1]) if (pair[i] && !kinds[pair[i].sp + ":" + pair[i].v]) pair[i] = null;
+  if (sameKind(pair[0], pair[1]) && kinds[pair[0].sp + ":" + pair[0].v].n < 2) pair[1] = null;
+  const [a, b] = n ? [n.a, n.b] : pair;
+  const slot = (q, i) => `<button type="button" class="slot ${q ? "full" : ""}" ${n || !q ? "disabled" : `data-act="unpick" data-i="${i}" aria-label="Take out ${kindName(q)}"`}>${q ? fishPic(q) + `<small>${kindName(q)}</small>` : "<small>Parent</small>"}</button>`;
+  const block = S.nestBlock(s, ti, a, b);
+  let h = `<div class="nestbox"><div class="pair">${slot(a, 0)}<span class="heart">♥</span>${slot(b, 1)}</div>`;
+  if (a && b) h += `<div class="odds">${S.nestOdds(s, ti, a, b).slice(0, 4).map((o) => { const hy = SPECIES_BY_ID[o.sp].hybrid, known = hy ? s.hyb[o.sp] : s.dex[o.sp + ":" + o.v]; return `<div class="${known ? "" : "new"}"><span class="${known ? "" : "shade"}">${fishPic(o)}</span><b>${Math.round(o.p * 100)}%</b><small>${known ? kindName(o) : "New!"}</small></div>`; }).join("")}</div>`;
+  if (n) h += `<div class="bar pink"><u style="width:${(100 * (1 - n.left / n.total)).toFixed(0)}%"></u></div><div class="note mid">${NEST.eggs} eggs hatch in ${Math.ceil(n.left / S.breedSpeed(s))} s</div>`;
+  else {
+    h += `<button type="button" class="btn lay" data-act="lay" ${block ? "disabled" : ""}>${block === "room" ? "No room for 2 more" : "Lay eggs"}</button>`;
+    if (block === "room") h += `<div class="note mid">Sell a fish in the Fish tab to make room.</div>`;
+  }
+  h += "</div>";
+  if (!n) {
+    h += `<h3>Pick two parents</h3>`;
+    h += list.length ? `<div class="kinds">${list.map((q) => `<button type="button" class="kind ${pair.some((p) => sameKind(p, q)) ? "on" : ""}" data-act="pick" data-sp="${q.sp}" data-v="${q.v}">${fishPic(q)}<small>${kindName(q)} ×${q.n}</small></button>`).join("")}</div>` : `<div class="note">No grown fish here yet. Young fish take a little while to grow up.</div>`;
+    h += `<div class="note"><b>Two different kinds</b> hatch a hybrid: the shape of one and the colours of the other, worth more than either. <b>Two of a kind</b> are your best chance of a new colour.</div>`;
+  }
+  const type = TANKS[ti].type, found = Object.keys(s.hyb).filter((k) => SPECIES_BY_ID[k]?.type === type);
+  h += `<h3>${TYPE_NAMES[type]} hybrids ${found.length}/${HYBRID_TOTAL[type]}</h3>`;
+  h += found.length ? `<div class="kinds">${found.map((k) => `<div class="kind"><img alt="" src="${art.fishIcon(k, 0)}"><small>${SPECIES_BY_ID[k].name}</small></div>`).join("")}</div>` : `<div class="note">None yet. ${list.some((q) => q.sp !== list[0].sp) ? "Pick two different kinds above." : "Buy a second kind of fish to try one."}</div>`;
   return h;
 }
 
@@ -505,7 +557,7 @@ let panelHtml = "", tabsHtml = "";
 function renderPanel() {
   const el = $("content"), top = el.scrollTop;
   // only touch the page when something changed, or a tap in progress would be lost
-  const html = view.tab + { fish: fishPanel, shop: shopPanel, dex: dexPanel, goals: goalsPanel }[view.tab]();
+  const html = view.tab + { fish: fishPanel, nest: nestPanel, shop: shopPanel, dex: dexPanel, goals: goalsPanel }[view.tab]();
   if (html !== panelHtml) { panelHtml = html; el.innerHTML = html.slice(view.tab.length); el.scrollTop = top; }
   document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === view.tab)));
 }
@@ -529,6 +581,9 @@ $("content").addEventListener("click", (e) => {
       const adults = tank().fish.filter((f) => f.sp === d.sp && f.v === Number(d.v) && S.isAdult(f)).sort((a, c) => a.health - c.health);
       sellOne((adults[0] || cand).id); break;
     }
+    case "pick": { const q = { sp: d.sp, v: Number(d.v) }; const i = pair[0] ? 1 : 0; if (i && sameKind(pair[0], q) && tank().fish.filter((f) => f.sp === q.sp && f.v === q.v && S.isAdult(f)).length < 2) { toast("You need two grown ones for that"); break; } pair[i] = q; audio.sfx.click(); break; }
+    case "unpick": pair[Number(d.i)] = null; audio.sfx.click(); break;
+    case "lay": S.layEggs(s, ti, pair[0], pair[1]); break;
     case "lock": S.toggleLock(s, d.sp, Number(d.v)); break;
     case "sellall": { const g = S.sellSurplus(s, ti, S.keepCount(s)); if (g) toast(`Sold spares for ${fmt(g)} coins`, "good"); break; }
     case "autosell": s.settings.autoSell = !s.settings.autoSell; break;

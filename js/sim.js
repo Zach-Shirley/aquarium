@@ -1,5 +1,5 @@
 // The whole economy and tank life, with no DOM: it runs headless for tests and for offline progress.
-import { TANKS, SPECIES, SPECIES_BY_ID, VARIANTS, GEAR, PLANTS, DECOR, BIZ, ITEM_GROWTH, ROOM_TEMP, TYPE_TEMP, OFFLINE_HOURS, OFFLINE_EFF, ACHIEVEMENTS } from "./data.js";
+import { NEST, TANKS, SPECIES, SPECIES_BY_ID, VARIANTS, GEAR, PLANTS, DECOR, BIZ, ITEM_GROWTH, ROOM_TEMP, TYPE_TEMP, OFFLINE_HOURS, OFFLINE_EFF, ACHIEVEMENTS } from "./data.js";
 
 export const SAVE_VERSION = 1;
 export const RUSH_MULT = 2, RUSH_LEN = 40; // a tour group: visitors pay double for a short while
@@ -14,7 +14,7 @@ export function newGame(now = Date.now()) {
     v: SAVE_VERSION, t: 0, coins: 40, nextId: 1, last: now,
     tanks: TANKS.map((_, i) => blankTank(i === 0)),
     biz: { visitor: 0, caretaker: 0, salt: 0, seller: 0, glass: 0 },
-    dex: {}, ach: [], locked: {}, tipsSeen: 0,
+    dex: {}, hyb: {}, ach: [], locked: {}, tipsSeen: 0,
     stats: { born: 0, sold: 0, bought: 0, died: 0, earned: 0, rescued: 0, fed: 0, vips: 0 },
     settings: { keep: 2, autoSell: true },
     events: [], achT: 0, rush: 0, rushIn: 360,
@@ -101,6 +101,11 @@ const emit = (s, e) => { if (s.events.length < 80) s.events.push(e); };
 function earn(s, n) { s.coins += n; s.stats.earned += n; }
 
 function discover(s, sp, v, fromBirth) {
+  if (SPECIES_BY_ID[sp].hybrid) {
+    // a new hybrid draws a crowd: a few seconds' takings at once
+    if (!s.hyb[sp]) { s.hyb[sp] = 1; const gain = Math.max(20, Math.round(totalIncome(s) * NEST.crowd)); earn(s, gain); emit(s, { type: "hybrid", sp, v, gain }); }
+    return;
+  }
   const key = sp + ":" + v;
   if (!s.dex[key]) { s.dex[key] = 1; emit(s, { type: "dex", sp, v }); }
 }
@@ -112,9 +117,57 @@ function addFish(s, ti, sp, v, age, birth) {
   return f;
 }
 
+// ---------- the nest: the player picks both parents ----------
+const nestUnits = (t) => (t.nest ? Math.max(SPECIES_BY_ID[t.nest.a.sp].size, SPECIES_BY_ID[t.nest.b.sp].size) * NEST.eggs : 0);
+export const nestTime = (a, b) => Math.max(NEST.min, Math.min(NEST.max, (SPECIES_BY_ID[a.sp].breed + SPECIES_BY_ID[b.sp].breed) / 2));
+/** What each egg could hatch: [{ sp, v, p }], likeliest first. Different kinds make a hybrid; the same kind can step up a colour. */
+export function nestOdds(s, ti, a, b) {
+  const out = {};
+  const add = (sp, v, p) => { const k = sp + ":" + v; out[k] ||= { sp, v, p: 0 }; out[k].p += p; };
+  if (a.sp !== b.sp) {
+    for (const sp of [a.sp + "*" + b.sp, b.sp + "*" + a.sp]) for (const v of [a.v, b.v]) add(sp, v, 0.25);
+  } else {
+    const top = Math.max(a.v, b.v), slow = Math.min(3, Math.max(1, SPECIES_BY_ID[a.sp].breed / 100));
+    const up = top >= VARIANTS.length - 1 ? 0 : Math.min(0.6, mutationChance(s, s.tanks[ti]) * (a.v === b.v ? NEST.up : NEST.up / 2) * slow * (top >= RARE_FROM ? 1.5 : 1));
+    if (up) add(a.sp, top + 1, up);
+    add(a.sp, a.v, (1 - up) / 2); add(a.sp, b.v, (1 - up) / 2);
+  }
+  return Object.values(out).sort((x, y) => y.p - x.p);
+}
+/** Why these two cannot nest now, or "" if they can. a and b are { sp, v }. */
+export function nestBlock(s, ti, a, b) {
+  const t = s.tanks[ti];
+  if (!t.owned || t.nest) return "busy";
+  if (!a || !b) return "pick";
+  const pool = t.fish.filter((f) => isAdult(f) && !SPECIES_BY_ID[f.sp].hybrid);
+  for (const q of [a, b]) { const i = pool.findIndex((f) => f.sp === q.sp && f.v === q.v); if (i < 0) return "parents"; pool.splice(i, 1); }
+  const size = Math.max(SPECIES_BY_ID[a.sp].size, SPECIES_BY_ID[b.sp].size) * NEST.eggs;
+  return fishUnits(t) + size > capacity(s, ti) ? "room" : "";
+}
+export function layEggs(s, ti, a, b) {
+  if (nestBlock(s, ti, a, b)) return false;
+  const total = nestTime(a, b);
+  s.tanks[ti].nest = { a: { sp: a.sp, v: a.v }, b: { sp: b.sp, v: b.v }, left: total, total };
+  s.stats.nests = (s.stats.nests || 0) + 1;
+  emit(s, { type: "eggs", ti });
+  return true;
+}
+function stepNest(s, ti, dt) {
+  const t = s.tanks[ti], n = t.nest;
+  if (!n || (n.left -= dt * breedSpeed(s)) > 0) return;
+  t.nest = null;
+  const odds = nestOdds(s, ti, n.a, n.b);
+  for (let i = 0; i < NEST.eggs; i++) {
+    let r = rand(), pick = odds[0];
+    for (const o of odds) { r -= o.p; if (r <= 0) { pick = o; break; } }
+    addFish(s, ti, pick.sp, pick.v, 0, true);
+  }
+  emit(s, { type: "hatched", ti });
+}
+
 export function canBuyFish(s, ti, spId) {
   const sp = SPECIES_BY_ID[spId], t = s.tanks[ti];
-  return t.owned && sp.type === TANKS[ti].type && sp.tank <= ti && fishUnits(t) + sp.size <= capacity(s, ti);
+  return t.owned && sp.type === TANKS[ti].type && sp.tank <= ti && fishUnits(t) + nestUnits(t) + sp.size <= capacity(s, ti);
 }
 export function buyFish(s, ti, spId) {
   const sp = SPECIES_BY_ID[spId];
@@ -280,6 +333,7 @@ export function step(s, dt, offlineEff = 0) {
     const inc = tankIncome(s, ti) * dt * eff;
     if (inc) earn(s, inc);
     // breeding
+    stepNest(s, ti, dt);
     breed(s, ti, dt, eff);
     // the auto-seller makes room when a tank is nearly full
     if (s.biz.seller > 0 && s.settings.autoSell) {
@@ -315,11 +369,11 @@ function breed(s, ti, dt, eff) {
   const t = s.tanks[ti];
   const bySp = {};
   for (const f of t.fish) if (isAdult(f) && f.health > 0.6) (bySp[f.sp] ||= []).push(f);
-  const cap = capacity(s, ti);
+  const cap = capacity(s, ti) - nestUnits(t); // eggs in the nest have their places kept
   const mut = mutationChance(s, t);
   for (const [spId, adults] of Object.entries(bySp)) {
-    if (adults.length < 2) continue;
     const sp = SPECIES_BY_ID[spId];
+    if (adults.length < 2 || sp.hybrid) continue;
     const pairs = Math.min(Math.floor(adults.length / 2), 5);
     let expect = (pairs / sp.breed) * breedSpeed(s) * dt * eff;
     let births = Math.floor(expect); if (rand() < expect - births) births++;
@@ -383,9 +437,10 @@ export function deserialize(text, now = Date.now()) {
   if (!o || typeof o !== "object" || !Array.isArray(o.tanks)) return null;
   // fill in anything a newer version added, so older saves keep loading
   const base = newGame(now);
-  const s = { ...base, ...o, biz: { ...base.biz, ...o.biz }, stats: { ...base.stats, ...o.stats }, settings: { ...base.settings, ...o.settings }, dex: o.dex || {}, ach: o.ach || [], locked: o.locked || {}, events: [] };
+  const s = { ...base, ...o, biz: { ...base.biz, ...o.biz }, stats: { ...base.stats, ...o.stats }, settings: { ...base.settings, ...o.settings }, dex: o.dex || {}, hyb: o.hyb || {}, ach: o.ach || [], locked: o.locked || {}, events: [] };
   s.tanks = TANKS.map((_, i) => {
     const src = o.tanks[i] || {}, b = blankTank(!!src.owned);
+    if (src.nest && !(SPECIES_BY_ID[src.nest.a?.sp] && SPECIES_BY_ID[src.nest.b?.sp] && src.nest.left > 0)) src.nest = null;
     return { ...b, ...src, gear: { ...b.gear, ...src.gear }, plants: { ...src.plants }, decor: { ...src.decor }, fish: (src.fish || []).filter((f) => SPECIES_BY_ID[f.sp]).map((f) => ({ health: 1, v: 0, ...f })) };
   });
   if (!s.tanks[0].owned) s.tanks[0].owned = true;

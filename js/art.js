@@ -5,7 +5,7 @@ export function fishColors(spId, v, t = 0) {
   const sp = SPECIES_BY_ID[spId], vr = VARIANTS[v];
   const hue = v === 5 ? (t * 60 + sp.hue) % 360 : (sp.hue + vr.hue) % 360;
   const sat = Math.min(95, 62 + vr.sat), lit = 50 + vr.lit;
-  return { body: `hsl(${hue} ${sat}% ${lit}%)`, belly: `hsl(${hue} ${sat - 15}% ${Math.min(88, lit + 22)}%)`, fin: `hsl(${(hue + 14) % 360} ${sat}% ${lit - 12}% / .78)`, dark: `hsl(${hue} ${sat}% ${lit - 28}%)`, accent: `hsl(${(hue + 160) % 360} 85% 70%)`, hue };
+  return { body: `hsl(${hue} ${sat}% ${lit}%)`, belly: `hsl(${hue} ${sat - 15}% ${Math.min(88, lit + 22)}%)`, fin: `hsl(${sp.finHue === undefined ? (hue + 14) % 360 : (sp.finHue + (v === 5 ? t * 60 : vr.hue)) % 360} ${sat}% ${lit - 12}% / .78)`, dark: `hsl(${hue} ${sat}% ${lit - 28}%)`, accent: `hsl(${(hue + 160) % 360} 85% 70%)`, hue };
 }
 
 /** Draw one fish facing right, centred at the origin; the caller flips and positions it. */
@@ -74,6 +74,25 @@ function drawSeahorse(c, col, L, t, sp) {
   c.fillStyle = col.fin; c.beginPath(); c.ellipse(-L * 0.16, -L * 0.02, L * 0.08, L * 0.13, 0.4, 0, 7); c.fill();
   c.fillStyle = "#fff"; c.beginPath(); c.arc(L * 0.16, -L * 0.36, L * 0.045, 0, 7); c.fill();
   c.fillStyle = "#101828"; c.beginPath(); c.arc(L * 0.17, -L * 0.36, L * 0.022, 0, 7); c.fill();
+}
+
+/** The nest: a ring of stones with eggs that wobble more as they get close to hatching. */
+export function drawNest(c, x, y, eggs, done, t) {
+  c.save(); c.translate(x, y);
+  c.fillStyle = "rgba(0,0,0,.18)"; c.beginPath(); c.ellipse(0, 7, 40, 9, 0, 0, 7); c.fill();
+  const stone = (a, front) => { const sx = Math.cos(a) * 34, sy = Math.sin(a) * 8 + 3; c.fillStyle = front ? "#8f9aa6" : "#6d7884"; c.beginPath(); c.ellipse(sx, sy, 8, 6, 0, 0, 7); c.fill(); c.fillStyle = "rgba(255,255,255,.22)"; c.beginPath(); c.ellipse(sx - 2, sy - 2, 3, 2, 0, 0, 7); c.fill(); };
+  for (let i = 0; i < 5; i++) stone(Math.PI + (i + 0.5) * Math.PI / 5, false);
+  eggs.forEach((col, i) => {
+    const wob = Math.sin(t * (6 + done * 16) + i * 2) * 0.16 * Math.max(0, done - 0.35), ex = (i - (eggs.length - 1) / 2) * 25;
+    c.save(); c.translate(ex, 2); c.rotate(wob);
+    c.fillStyle = col.belly; c.beginPath(); c.ellipse(0, -12, 11, 14, 0, 0, 7); c.fill();
+    c.fillStyle = col.body; for (const [dx, dy, r] of [[-4, -16, 3], [4, -10, 3.4], [-2, -5, 2.4], [3, -20, 2]]) { c.beginPath(); c.arc(dx, dy, r, 0, 7); c.fill(); }
+    c.fillStyle = "rgba(255,255,255,.45)"; c.beginPath(); c.ellipse(-4, -18, 2.4, 4, 0.4, 0, 7); c.fill();
+    c.restore();
+  });
+  for (let i = 0; i < 5; i++) stone((i + 0.5) * Math.PI / 5, true);
+  c.fillStyle = "rgba(0,20,40,.55)"; c.fillRect(-28, 17, 56, 5); c.fillStyle = "#ff8fb1"; c.fillRect(-28, 17, 56 * done, 5);
+  c.restore();
 }
 
 /** A small picture of a fish, cached as an image address for lists. */

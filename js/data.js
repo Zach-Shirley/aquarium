@@ -67,6 +67,27 @@ export const SPECIES = [
 ];
 export const SPECIES_BY_ID = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
 
+/** Hybrids, hatched only in the nest: "guppy*tetra" has a guppy's body with a tetra's colours and pattern. */
+const HYBRID_NAMES = { // how a name starts, and how it ends
+  guppy: ["Gup", "uppy"], tetra: ["Tet", "etra"], cory: ["Cor", "ory"], platy: ["Plat", "aty"], molly: ["Mol", "olly"], sword: ["Sword", "ordtail"], goldfish: ["Gold", "oldfish"], betta: ["Bet", "etta"], angel: ["Ang", "angel"],
+  oscar: ["Osc", "oscar"], discus: ["Disc", "iscus"], koi: ["Koi", "okoi"], arowana: ["Drag", "agon"], damsel: ["Dam", "amsel"], clown: ["Clown", "ownfish"], tang: ["Tang", "atang"], butter: ["Butter", "utterfly"], mandarin: ["Mand", "andarin"],
+  seahorse: ["Sea", "ahorse"], trigger: ["Trig", "otrig"], lion: ["Lion", "alion"], lantern: ["Lant", "antern"], hatchet: ["Hatch", "atchet"], viper: ["Vip", "iper"], angler: ["Angl", "angler"], oar: ["Oar", "oarfish"],
+  fangtooth: ["Fang", "angtooth"], blob: ["Blob", "oblob"], gulper: ["Gulp", "ulper"], dragon: ["Drak", "onfish"], emperor: ["Emp", "emperor"], parrot: ["Parr", "arrot"], wrasse: ["Wras", "umphead"], grouper: ["Group", "ouper"],
+};
+/** eggs a clutch, hybrid value against its parents' average, hatching time, seconds of takings for a first hybrid, and how much a matched pair helps a colour step. */
+export const NEST = { eggs: 2, value: 1.25, min: 25, max: 300, crowd: 10, up: 3 };
+export const HYBRID_TOTAL = {};
+for (const a of SPECIES) for (const b of SPECIES) {
+  if (a === b || a.type !== b.type) continue;
+  const lo = Math.max(a.temp[0], b.temp[0]), hi = Math.min(a.temp[1], b.temp[1]);
+  SPECIES_BY_ID[a.id + "*" + b.id] = {
+    ...a, id: a.id + "*" + b.id, hybrid: [a.id, b.id], name: HYBRID_NAMES[a.id][0] + HYBRID_NAMES[b.id][1], tank: Math.max(a.tank, b.tank),
+    value: Math.round(((a.value + b.value) / 2) * NEST.value), size: Math.round(a.size + b.size) / 2, mature: Math.round((a.mature + b.mature) / 2),
+    temp: lo <= hi ? [lo, hi] : [Math.min(a.temp[0], b.temp[0]), Math.max(a.temp[1], b.temp[1])], hue: b.hue, finHue: a.hue, shape: { ...a.shape, pattern: b.shape.pattern }, glow: a.glow || b.glow, school: 0,
+  };
+  HYBRID_TOTAL[a.type] = (HYBRID_TOTAL[a.type] || 0) + 1;
+}
+
 /** Gear that goes in a tank. Cost = base[level] * the tank's multiplier. */
 export const GEAR = {
   filter:  { name: "Filter",       cost: [25, 220, 2000, 20000, 220000], effect: [0.10, 0.25, 0.5, 1.0, 2.0], desc: (v) => `Cleans ${v}/s` },
@@ -133,6 +154,9 @@ export const ACHIEVEMENTS = [
   { id: "born-150", name: "Nursery", how: "Hatch 150 fry", reward: 5000, test: (s) => s.stats.born >= 150 },
   { id: "born-1000", name: "Fry factory", how: "Hatch 1,000 fry", reward: 1e6, test: (s) => s.stats.born >= 1000 },
   { id: "color", name: "A new colour", how: "Breed a colour variant", reward: 80, test: (s) => Object.keys(s.dex).some((k) => !k.endsWith(":0")) },
+  { id: "hybrid", name: "Odd couple", how: "Hatch a hybrid in the Nest", reward: 60, test: (s) => Object.keys(s.hyb).length >= 1 },
+  { id: "hybrid-10", name: "Mix and match", how: "Hatch 10 different hybrids", reward: 3000, test: (s) => Object.keys(s.hyb).length >= 10 },
+  { id: "hybrid-40", name: "Mad scientist", how: "Hatch 40 different hybrids", reward: 1e6, test: (s) => Object.keys(s.hyb).length >= 40 },
   { id: "prism", name: "Chasing rainbows", how: "Breed a Prism fish", reward: 250000, test: (s) => Object.keys(s.dex).some((k) => k.endsWith(":5")) },
   { id: "dex-10", name: "Collector", how: "Discover 10 dex entries", reward: 400, test: (s) => dexCount(s) >= 10 },
   { id: "dex-40", name: "Curator", how: "Discover 40 dex entries", reward: 80000, test: (s) => dexCount(s) >= 40 },
