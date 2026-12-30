@@ -18,6 +18,7 @@ export function fmt(n) {
 }
 const dur = (sec) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return h ? `${h} h ${m} min` : `${Math.max(1, m)} min`; };
 const fishName = (sp, v) => (v || !SPECIES_BY_ID[sp].hybrid ? VARIANTS[v].name + " " : "") + SPECIES_BY_ID[sp].name;
+const plural = (n) => (/(fish|s)$/i.test(n) ? n : n + "s");
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 // ---------- game state ----------
@@ -27,7 +28,8 @@ let s = (save && S.deserialize(save)) || S.newGame();
 const fresh = !save;
 audio.setMuted(localStorage.getItem(KEY + "muted") === "1");
 let paused = false, view = { ti: 0, tab: "fish" }, selected = null, dirty = true, lastPanel = 0, clock = 0;
-function persist() { try { localStorage.setItem(KEY + "save", S.serialize(s)); } catch { /* ignore */ } }
+let gone = false; // set by Start over, so closing the page does not save the old aquarium again
+function persist() { if (gone) return; try { localStorage.setItem(KEY + "save", S.serialize(s)); } catch { /* ignore */ } }
 
 function welcomeBack() {
   const gap = (Date.now() - s.last) / 1000;
@@ -286,8 +288,8 @@ function issues() {
   const target = S.targetTemp(t, T.type);
   for (const f of t.fish) {
     const sp = SPECIES_BY_ID[f.sp];
-    if (target < sp.temp[0] - 0.5) { out.push(["bad", `Too cold for ${sp.name}s (they need ${sp.temp[0]}–${sp.temp[1]}°C). ${S.gearValue(t, "heater") ? "Raise the temperature." : "A heater would help."}`]); break; }
-    if (target > sp.temp[1] + 0.5) { out.push([ "bad", `Too warm for ${sp.name}s (they need ${sp.temp[0]}–${sp.temp[1]}°C). ${S.gearValue(t, "chiller") ? "Lower the temperature." : "Buy a chiller in Shop."}`]); break; }
+    if (target < sp.temp[0] - 0.5) { out.push(["bad", `Too cold for ${plural(sp.name)} (they need ${sp.temp[0]}–${sp.temp[1]}°C). ${S.gearValue(t, "heater") ? "Raise the temperature." : "A heater would help."}`]); break; }
+    if (target > sp.temp[1] + 0.5) { out.push([ "bad", `Too warm for ${plural(sp.name)} (they need ${sp.temp[0]}–${sp.temp[1]}°C). ${S.gearValue(t, "chiller") ? "Lower the temperature." : "Buy a chiller in Shop."}`]); break; }
   }
   return out;
 }
@@ -347,7 +349,7 @@ function coachSteps() {
     { id: "clean", urgent: 1, on: () => t.dirt > 40, keep: () => t.dirt > 25, text: "The water is getting cloudy: tap Clean." },
     { id: "buytank", urgent: 1, on: () => s.coins >= fam, keep: () => s.coins >= fam, text: `You can afford the Family Tank (${fmt(fam)} coins): tap its tab above to buy it.` },
     { id: "firstsell", on: () => s.stats.sold < 1 && units >= cap - 0.5, keep: () => s.stats.sold < 1 && units > cap - 2.5, text: `Full tank: open Fish and sell a spare guppy. Goal: ${fmt(fam)} coins for the Family Tank.` },
-    { id: "nest", urgent: 1, on: () => !s.stats.nests && t.fish.filter(S.isAdult).length >= 2 && units <= cap - 2, keep: () => !s.stats.nests && units <= cap - 2, text: "Open Nest and pick two parents. Two different kinds hatch a hybrid!" },
+    { id: "nest", urgent: 1, on: () => !s.stats.nests && t.fish.filter(S.isAdult).length >= 2 && units <= cap - 2, keep: () => !s.stats.nests && units <= cap - 2, text: new Set(t.fish.map((f) => f.sp)).size > 1 ? "Open Nest and pick two parents. Two different kinds hatch a hybrid!" : "Open Nest and pick two parents. For a hybrid, buy a second kind of fish first." },
     { id: "grow", on: () => s.stats.sold < 1 && units < 5, keep: () => s.stats.sold < 1 && units < cap - 0.5, text: "Young fish grow up in about 40 seconds. Adults breed on their own." },
     { id: "sellspares", on: () => s.stats.sold >= 1 && units >= cap - 0.5, keep: () => units > cap - 2.5, text: () => `Tank full, so no new fry. Sell spares in the Fish tab: you have ${fmt(s.coins)} of the ${fmt(fam)} coins for the Family Tank.` },
     { id: "plant", on: () => S.plantCount(t) < 1 && plantsOnly, keep: () => S.plantCount(t) < 1 && plantsOnly, text: "Buy a plant in Shop. Pretty tanks earn more from visitors." },
@@ -606,7 +608,7 @@ function toggleMute() { audio.unlock(); audio.setMuted(!audio.isMuted()); try { 
 $("pause").onclick = () => setPaused(true);
 $("resume").onclick = () => setPaused(false);
 $("mute").onclick = toggleMute; $("menumute").onclick = toggleMute;
-$("reset").onclick = () => { if (confirm("Start over? This deletes your aquarium.")) { try { localStorage.removeItem(KEY + "save"); } catch { /* ignore */ } location.reload(); } };
+$("reset").onclick = () => { if (confirm("Start over? This deletes your aquarium.")) { gone = true; try { localStorage.removeItem(KEY + "save"); } catch { /* ignore */ } location.reload(); } };
 window.addEventListener("keydown", (e) => {
   if (e.key === "m") toggleMute();
   else if (e.key === "p" || e.key === "Escape") setPaused(!paused && $("welcome").hidden);
