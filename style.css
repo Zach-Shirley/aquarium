@@ -114,6 +114,7 @@ h3:first-child { margin-top: 2px; }
   #panel { border-top: 0; border-left: 1px solid var(--line); }
   .icon { width: 34px; height: 34px; }
   #chips, #tanktabs { padding-top: 3px; }
+  #coach:not([hidden]) { display: block; padding: 5px 10px; font-size: 13px; line-height: 1.25; }
 }
 
 .grp { margin: 8px 0; border-top: 1px solid rgba(255,255,255,.08); }
